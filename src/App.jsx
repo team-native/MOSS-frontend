@@ -2,17 +2,15 @@ import {
   createBrowserRouter,
   RouterProvider,
   Navigate,
+  Outlet,
 } from "react-router-dom";
 
 import Layout from "./components/common/Layout";
+import { isAuthenticated } from "./auth/session";
 
-// 인증 페이지
+// 인증 페이지 (Layout 바깥 - 헤더/푸터 없음)
 import LoginPage from "./pages/auth/LoginPage";
 import SignupPage from "./pages/auth/SignupPage";
-import UserSignupPage from "./pages/auth/UserSignupPage";
-import OwnerSignupPage1 from "./pages/auth/OwnerSignupPage1";
-import OwnerSignupPage2 from "./pages/auth/OwnerSignupPage2";
-import OwnerSignupPage3 from "./pages/auth/OwnerSignupPage3";
 import AccountHelpPage from "./pages/auth/AccountHelpPage";
 
 // 사용자 페이지
@@ -34,127 +32,61 @@ import SearchPage from "./pages/common/SearchPage";
 import ReportPage from "./pages/common/ReportPage";
 
 const router = createBrowserRouter([
-  // 인증 페이지
+  // 인증 화면은 공통 레이아웃 바깥에 둡니다.
   {
-    path: "/",
-    element: <LoginPage />,
+    path: "/login",
+    element: isAuthenticated() ? <Navigate to="/" replace /> : <LoginPage />,
   },
   {
     path: "/signup",
     element: <SignupPage />,
   },
   {
-    path: "/signup/user",
-    element: <UserSignupPage />,
-  },
-  {
-    path: "/signup/owner",
-    element: <OwnerSignupPage1 />,
-  },
-  {
-    path: "/owner-signup/2",
-    element: <OwnerSignupPage2 />,
-  },
-  {
-    path: "/owner-signup/3",
-    element: <OwnerSignupPage3 />,
-  },
-  {
     path: "/find-account",
     element: <AccountHelpPage />,
   },
 
-  // 일반 페이지
+  // 메인 서비스는 로그인한 사용자만 접근할 수 있습니다.
   {
-    element: <Layout />,
+    element: <RequireAuth />,
     children: [
       {
-        path: "/main",
-        element: <MainPage />,
-      },
-      {
-        path: "/search",
-        element: <SearchPage />,
-      },
-      {
-        path: "/cafes",
-        element: <SearchPage />,
-      },
-      {
-        path: "/cafe/:id",
-        element: <DetailPage />,
-      },
-      {
-        path: "/place/:id",
-        element: <DetailPage />,
-      },
-      {
-        path: "/detail",
-        element: <DetailPage />,
-      },
-      {
-        path: "/mypage",
-        element: <MyPage />,
-      },
-      {
-        path: "/my-reviews",
-        element: <MyReviewsPage />,
-      },
-      {
-        path: "/favorite",
-        element: <FavoritePage />,
-      },
-      {
-        path: "/favorites",
-        element: <FavoritePage />,
-      },
-      {
-        path: "/bookmarks",
-        element: <FavoritePage />,
-      },
-      {
-        path: "/reports",
-        element: <ReportPage />,
-      },
-      {
-        path: "/my-report",
-        element: <ReportPage />,
-      },
-      {
-        path: "/report",
-        element: <ReportPage />,
-      },
-      {
-        path: "/review/write",
-        element: <ReviewWritePage />,
-      },
-
-      // 업주 페이지
-      {
-        path: "/owner/dashboard",
-        element: <DashboardPage />,
-      },
-      {
-        path: "/owner/review",
-        element: <ReviewPage />,
-      },
-      {
-        path: "/owner/event",
-        element: <EventPage />,
-      },
-      {
-        path: "/owner/store",
-        element: <StorePage />,
+        element: <Layout />,
+        children: [
+          { path: "/", element: <MainPage /> },
+          { path: "/main", element: <MainPage /> },
+          { path: "/search", element: <SearchPage /> },
+          { path: "/cafes", element: <SearchPage /> },
+          { path: "/cafe/:id", element: <DetailPage /> },
+          { path: "/place/:id", element: <DetailPage /> },
+          { path: "/detail", element: <DetailPage /> },
+          { path: "/mypage", element: <MyPage /> },
+          { path: "/my-reviews", element: <MyReviewsPage /> },
+          { path: "/favorite", element: <FavoritePage /> },
+          { path: "/favorites", element: <FavoritePage /> },
+          { path: "/bookmarks", element: <FavoritePage /> },
+          { path: "/reports", element: <ReportPage /> },
+          { path: "/my-report", element: <ReportPage /> },
+          { path: "/report", element: <ReportPage /> },
+          { path: "/review/write", element: <ReviewWritePage /> },
+          { path: "/owner/dashboard", element: <DashboardPage /> },
+          { path: "/owner/review", element: <ReviewPage /> },
+          { path: "/owner/event", element: <EventPage /> },
+          { path: "/owner/store", element: <StorePage /> },
+        ],
       },
     ],
   },
 
-  // 존재하지 않는 주소
   {
     path: "*",
-    element: <Navigate to="/" replace />,
+    element: <Navigate to="/login" replace />,
   },
 ]);
+
+function RequireAuth() {
+  return isAuthenticated() ? <Outlet /> : <Navigate to="/login" replace />;
+}
 
 export default function App() {
   return <RouterProvider router={router} />;

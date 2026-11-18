@@ -1,22 +1,32 @@
 import { useState } from "react";
-
-import Header from "./LoginHeader";
-import Footer from "./LoginFooter";
+import { Link, useNavigate } from "react-router-dom";
+import mailIcon from "../../assets/mail.png";
+import lockIcon from "../../assets/lock-keyhole.png";
+import logo from "../../assets/logo.png";
+import sproutIcon from "../../assets/sprout.png";
+import heroImage from "../../assets/usagi.png";
+import { startSession } from "../../auth/session";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const navigate = useNavigate();
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    startSession(rememberMe);
+    navigate("/", { replace: true });
+  }
 
   return (
-    <div className="min-h-screen bg-[#faf9f5]">
-      <Header />
-
-      <main className="flex flex-col items-center justify-center gap-8 py-11 lg:flex-row lg:gap-[84px]">
+    <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] px-4 py-8">
+      <main className="flex w-full flex-col items-center justify-center gap-8 lg:flex-row lg:gap-[84px]">
         {/* 왼쪽 이미지 영역 */}
         <section
           className="flex h-[680px] w-[min(440px,calc(100vw-32px))] shrink-0 flex-col justify-between overflow-hidden rounded-[28px] bg-cover bg-center p-9 text-white"
           style={{
             backgroundImage:
-              "linear-gradient(180deg, rgba(24,39,31,0.13) 0%, rgba(24,39,31,0.92) 100%), url('/src/assets/usagi.png')",
+              `linear-gradient(180deg, rgba(24,39,31,0.13) 0%, rgba(24,39,31,0.92) 100%), url('${heroImage}')`,
           }}
         >
           {/* 로고와 환영 문구 */}
@@ -24,7 +34,7 @@ export default function LoginPage() {
             <div className="flex h-7 w-[63px] items-center gap-4 font-['Gothic_A1',sans-serif] text-[22px] font-black leading-none">
               <div className="h-[34px] w-[34px] shrink-0 rounded-full">
                 <img
-                  src="/src/assets/logo.png"
+                  src={logo}
                   alt="로고"
                   className="block h-full w-full object-contain"
                 />
@@ -64,7 +74,7 @@ export default function LoginPage() {
 
             <div className="flex h-[42px] w-full items-center gap-[9px] rounded-[14px] bg-white/10 px-[14px] py-3">
               <img
-                src="/src/assets/sprout.png"
+                src={sproutIcon}
                 alt="새싹 아이콘"
                 className="h-[18px] w-[18px] shrink-0"
               />
@@ -93,21 +103,24 @@ export default function LoginPage() {
             </p>
           </div>
 
+          <form onSubmit={handleSubmit} className="contents">
           {/* 아이디 입력 */}
           <div className="flex flex-col gap-2">
-            <label className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]">
+            <label htmlFor="login-id" className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]">
               아이디 또는 이메일
             </label>
 
             <div className="relative">
               <img
-                src="/src/assets/mail.png"
+                src={mailIcon}
                 alt=""
                 className="absolute left-[18px] top-1/2 z-10 h-6 w-6 -translate-y-1/2 object-contain"
               />
 
               <input
+                id="login-id"
                 type="text"
+                required
                 placeholder="아이디 또는 이메일을 입력해 주세요"
                 className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
               />
@@ -117,7 +130,7 @@ export default function LoginPage() {
           {/* 비밀번호 입력 */}
           <div className="flex flex-col gap-2">
             <div className="flex justify-between">
-              <label className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]">
+              <label htmlFor="login-password" className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]">
                 비밀번호
               </label>
 
@@ -132,13 +145,15 @@ export default function LoginPage() {
 
             <div className="relative">
               <img
-                src="/src/assets/lock-keyhole.png"
+                src={lockIcon}
                 alt=""
                 className="absolute left-[18px] top-1/2 z-10 h-6 w-6 -translate-y-1/2 object-contain"
               />
 
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
+                required
                 placeholder="비밀번호를 입력해 주세요"
                 className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
               />
@@ -150,40 +165,40 @@ export default function LoginPage() {
             <label className="flex items-center gap-[6px] font-['Gothic_A1',sans-serif] text-[13px] text-[#18271f]">
               <input
                 type="checkbox"
+                checked={rememberMe}
+                onChange={(event) => setRememberMe(event.target.checked)}
                 className="h-5 w-5 cursor-pointer accent-[#29483b]"
               />
               로그인 유지
             </label>
 
             <div className="flex items-center gap-[10px]">
-              <button
-                type="button"
-                className="cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] hover:opacity-80"
-                onClick={() => (window.location.href = "/find-account")}
+              <Link
+                to="/find-account"
+                className="cursor-pointer whitespace-nowrap font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] no-underline hover:opacity-80"
               >
                 아이디 찾기
-              </button>
+              </Link>
 
               <span className="h-3 w-px shrink-0 bg-[#dde4de]" />
 
-              <button
-                type="button"
-                className="cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] hover:opacity-80"
-                onClick={() => (window.location.href = "/find-account")}
+              <Link
+                to="/find-account"
+                className="cursor-pointer whitespace-nowrap font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] no-underline hover:opacity-80"
               >
                 비밀번호 찾기
-              </button>
+              </Link>
             </div>
           </div>
 
           {/* 로그인 버튼 */}
           <button
-            type="button"
+            type="submit"
             className="h-[54px] min-h-[54px] w-full shrink-0 rounded-[14px] border-0 bg-[#29483b] px-6 text-white hover:opacity-80"
-            onClick={() => (window.location.href = "/main")}
           >
             로그인 →
           </button>
+          </form>
 
           {/* 회원가입 */}
           <div className="-mt-2 flex w-full items-center justify-center gap-2 whitespace-nowrap border-t border-[#dde4de] pt-[22px]">
@@ -191,13 +206,12 @@ export default function LoginPage() {
               아직 MoSS 회원이 아니신가요?
             </span>
 
-            <button
-              type="button"
-              className="cursor-pointer border-0 bg-transparent p-0 font-['Gothic_A1',sans-serif] text-[13px] font-extrabold leading-none text-[#29483b] hover:opacity-80"
-              onClick={() => (window.location.href = "/signup")}
+            <a
+              href="/signup"
+              className="cursor-pointer font-['Gothic_A1',sans-serif] text-[13px] font-extrabold leading-none text-[#29483b] no-underline hover:opacity-80"
             >
               회원가입
-            </button>
+            </a>
           </div>
 
           {/* 안내 문구 */}
@@ -212,8 +226,6 @@ export default function LoginPage() {
           </div>
         </section>
       </main>
-
-      <Footer />
     </div>
   );
 }
