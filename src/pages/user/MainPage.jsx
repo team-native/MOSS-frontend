@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { apiRequest } from "../../api/client";
+import { getCurrentCoordinates } from "../../api/location";
+import { isAuthenticated } from "../../auth/session";
 
 function SearchIcon({ className = "w-5 h-5" }) {
   return (
@@ -51,119 +54,84 @@ function HeartIcon({ className = "w-5 h-5", filled = false }) {
   );
 }
 
-function BookIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg
-      className={className}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-    </svg>
-  );
-}
-
-function LaptopIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg
-      className={className}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="3" y="4" width="18" height="12" rx="2" />
-      <path d="M2 20h20" />
-    </svg>
-  );
-}
-
-function CoffeeIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg
-      className={className}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z" />
-      <path d="M6 1v3M10 1v3M14 1v3" />
-    </svg>
-  );
-}
-
-function SunIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg
-      className={className}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="5" />
-      <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-    </svg>
-  );
-}
-
 export default function MainPage() {
-  const [spots, setSpots] = useState([
-    {
-      id: 1,
-      title: "에이밍 스터디카페",
-      tag: "스터디카페",
-      distance: "도보 3분",
-      desc: "넓은 콘센트 좌석과 오래 머물기 좋은 안정적인 조도",
-      tags: ["와이파이", "콘센트 많음", "#₩2,500/h"],
-      isLiked: false,
-    },
-    {
-      id: 2,
-      title: "공부인 스터디카페",
-      tag: "집중 공간",
-      distance: "도보 6분",
-      desc: "개인 독서실과 공용 테이블이 분리된 집중형 공간",
-      tags: ["개인 좌석", "주차 가능", "사물함"],
-      isLiked: false,
-    },
-    {
-      id: 3,
-      title: "시작스터디카페",
-      tag: "로컬 카페",
-      distance: "도보 9분",
-      desc: "햇살이 오래 머무는 창가와 넉넉한 대형 테이블",
-      tags: ["노트북 가능", "대형 테이블", "#₩2,000/h"],
-      isLiked: false,
-    },
-  ]);
+  const [spots, setSpots] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
 
-  const [selectedTags, setSelectedTags] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
 
-  const toggleLike = (e, id) => {
+    async function loadNearbyPlaces() {
+      try {
+        const coordinates = await getCurrentCoordinates();
+        const params = new URLSearchParams({
+          ...coordinates,
+          radiusMeters: "1000",
+        });
+        const [response, favoriteResponse] = await Promise.all([
+          apiRequest(`/main/places?${params}`),
+          isAuthenticated()
+            ? apiRequest(`/favorites?${new URLSearchParams(coordinates)}`)
+            : Promise.resolve({ places: [] }),
+        ]);
+        if (cancelled) return;
+        const favoriteIds = new Set(
+          favoriteResponse.places.map((place) => place.id),
+        );
+
+        setSpots(
+          response.places.map((place) => ({
+            id: place.id,
+            title: place.name,
+            tag: place.type,
+            distance: `${place.distanceMeters}m`,
+            desc: place.address,
+            tags: [
+              `${place.hourlyPrice.toLocaleString()}원/시간`,
+              place.noiseLevel,
+            ],
+            isLiked: favoriteIds.has(place.id),
+          })),
+        );
+      } catch (error) {
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error ? error.message : "주변 장소를 불러오지 못했습니다.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    loadNearbyPlaces();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const toggleLike = async (e, id) => {
     e.preventDefault();
-    setSpots((prevSpots) =>
-      prevSpots.map((spot) =>
-        spot.id === id ? { ...spot, isLiked: !spot.isLiked } : spot,
-      ),
-    );
-  };
+    const spot = spots.find((item) => item.id === id);
+    if (!spot) return;
 
-  const handleTagClick = (tag) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
-    );
+    try {
+      await apiRequest(`/favorites/${id}`, {
+        method: spot.isLiked ? "DELETE" : "POST",
+      });
+      setSpots((prevSpots) =>
+        prevSpots.map((item) =>
+          item.id === id ? { ...item, isLiked: !item.isLiked } : item,
+        ),
+      );
+      setErrorMessage("");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "찜 상태를 변경하지 못했습니다.",
+      );
+    }
   };
 
   return (
@@ -173,7 +141,7 @@ export default function MainPage() {
         <div className="w-full lg:w-[48%] flex flex-col items-start text-left">
           <div className="flex items-center gap-1.5 py-2 text-[#4F705E] text-xs font-semibold mb-7 tracking-wide">
             <MapPinIcon className="w-4 h-4 text-[#4F705E]" />
-            <span>광주 북구 · 용봉동</span>
+            <span>내 주변 장소</span>
           </div>
           <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-bold leading-[1.15] tracking-tight mb-6 text-[#18271F]">
             오늘 오래 머물고 싶은
@@ -190,40 +158,24 @@ export default function MainPage() {
             <SearchIcon className="w-5 h-5 text-[#29483B] shrink-0" />
             <input
               type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="지역이나 카페 이름을 검색해 보세요"
               className="w-full bg-transparent text-base focus:outline-none placeholder-gray-400 text-[#1E2521]"
             />
             <Link
-              to="/search"
+              to={`/search?query=${encodeURIComponent(searchQuery)}`}
               className="bg-[#29483B] text-white w-10 h-10 rounded-full flex items-center justify-center shrink-0 hover:bg-[#233A31] transition-all shadow-md"
             >
               →
             </Link>
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            {["아주 조용한", "콘센트 많은", "노트북 가능한"].map((tag, idx) => {
-              const isSelected = selectedTags.includes(tag);
-              return (
-                <button
-                  key={idx}
-                  onClick={() => handleTagClick(tag)}
-                  className={`text-sm px-5 py-2.5 rounded-full transition-all font-medium border ${
-                    isSelected
-                      ? "bg-[#2D4A3E] text-white border-[#2D4A3E] shadow-md scale-105"
-                      : "bg-white text-[#4A5550] border-[#E5EAE7] hover:border-[#2D4A3E] hover:text-[#2D4A3E]"
-                  }`}
-                >
-                  {tag}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         <div className="w-full lg:w-[48%]">
           <div className="bg-[#EAEFF0] w-full h-[400px] sm:h-[500px] rounded-[36px] shadow-[0_12px_40px_rgba(0,0,0,0.06)] border border-white/85 flex items-center justify-center text-[#7A8B82] text-base font-medium">
-            [ 지도 위젯 영역 ]
+            지도 서비스 미연결
           </div>
         </div>
       </section>
@@ -247,15 +199,29 @@ export default function MainPage() {
             to="/search"
             className="text-sm sm:text-base font-semibold text-[#29483B] hover:underline flex items-center gap-1.5 group shrink-0"
           >
-            27곳 모두 보기{" "}
+            {spots.length}곳 모두 보기{" "}
             <span className="group-hover:translate-x-1.5 transition-transform">
               →
             </span>
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {spots.map((spot) => (
+        {errorMessage && (
+          <p role="alert" className="mb-5 text-sm text-[#9b493f]">
+            {errorMessage}
+          </p>
+        )}
+        {isLoading ? (
+          <p className="text-sm text-[#65736B]">
+            주변 장소를 불러오는 중입니다.
+          </p>
+        ) : spots.length === 0 ? (
+          <p className="text-sm text-[#65736B]">
+            주변에 등록된 장소가 없습니다.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {spots.map((spot) => (
             <Link
               key={spot.id}
               to={`/cafe/${spot.id}`}
@@ -299,111 +265,11 @@ export default function MainPage() {
                 </div>
               </div>
             </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. 에디터즈 픽 (초록 배너) */}
-      <section className="bg-[#4F705E] text-white py-16 sm:py-20 px-10 sm:px-16 lg:px-24 my-10 w-full">
-        <div className="w-full flex flex-col lg:flex-row items-center justify-between gap-12">
-          <div className="w-full lg:w-[50%]">
-            <div className="bg-[#385B4E] w-full h-[320px] sm:h-[400px] rounded-[28px] shadow-inner border border-white/10" />
+            ))}
           </div>
-
-          <div className="w-full lg:w-[44%] text-left flex flex-col items-start">
-            <span className="text-sm font-bold text-[#AFC5B8] tracking-widest uppercase block mb-4">
-              THIS WEEK'S PICK
-            </span>
-            <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-bold leading-[1.25] mb-5 text-white">
-              조용한 오후를 위한,
-              <br />
-              햇살이 좋은 창가 자리 네 곳
-            </h2>
-            <p className="text-[#D7E2DB] text-base sm:text-lg leading-relaxed mb-8">
-              소음이 낮고 자연광이 오래 드는 곳곳의 스터디카페만 뽑았어요.
-              <br />
-              따뜻한 차 한 잔과 함께 집중해 보세요.
-            </p>
-            <Link
-              to="/search"
-              className="text-sm sm:text-base font-semibold text-white hover:underline flex items-center gap-1.5 group shrink-0"
-            >
-              큐레이션 읽어보기{" "}
-              <span className="group-hover:translate-x-1.5 transition-transform">
-                →
-              </span>
-            </Link>
-          </div>
-        </div>
+        )}
       </section>
 
-      {/* 4. 목적별 찾아보기 */}
-      <section className="w-full px-10 sm:px-16 lg:px-24 py-20 pb-32 flex flex-col items-start">
-        <div className="w-full text-left mr-auto mb-12">
-          <span className="text-xs font-bold text-[#4F705E] tracking-widest uppercase block mb-2">
-            FIND YOUR MOOD
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-bold text-[#18271F] mb-2">
-            오늘의 목적에 맞춰 찾아보세요
-          </h2>
-          <p className="text-[#5D6B63] text-base">
-            공부, 작업, 대화 — 머무는 이유가 달라지면 알맞은 공간도 달라집니다.
-          </p>
-        </div>
-
-        <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          {[
-            {
-              title: "오롯이 집중",
-              desc: "대화가 적고 개인 좌석이 편안한 공간",
-              count: "12 SPOTS",
-              icon: BookIcon,
-            },
-            {
-              title: "느긋한 작업",
-              desc: "콘센트와 와이파이가 안정적인 공간",
-              count: "18 SPOTS",
-              icon: LaptopIcon,
-            },
-            {
-              title: "조용한 대화",
-              desc: "음악과 대화 소리가 부드러운 공간",
-              count: "9 SPOTS",
-              icon: CoffeeIcon,
-            },
-            {
-              title: "햇살 좋은 자리",
-              desc: "오후의 자연광이 오래 머무는 공간",
-              count: "7 SPOTS",
-              icon: SunIcon,
-            },
-          ].map((cat, idx) => {
-            const IconComponent = cat.icon;
-            return (
-              <Link
-                key={idx}
-                to="/search"
-                className="bg-white p-8 rounded-[32px] border border-[#EAEFEA] shadow-[0_6px_24px_rgba(0,0,0,0.02)] hover:shadow-[0_12px_36px_rgba(0,0,0,0.08)] hover:border-[#2D4A3E]/30 transition-all duration-300 flex flex-col justify-between h-56 text-left group block"
-              >
-                <div>
-                  <div className="w-10 h-10 rounded-full bg-[#EDF3EF] text-[#29483B] flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <IconComponent className="w-5 h-5 text-[#29483B]" />
-                  </div>
-                  <h3 className="font-bold text-lg text-[#111816] mb-1">
-                    {cat.title}
-                  </h3>
-                  <p className="text-[#65736B] text-sm leading-relaxed">
-                    {cat.desc}
-                  </p>
-                </div>
-                <span className="text-xs font-bold text-[#8C9C93] tracking-wider">
-                  {cat.count}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }

@@ -1,20 +1,49 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import logo from "../../assets/logo.png";
+import { apiRequest } from "../../api/client";
 
 export default function SignupPage() {
   const [message, setMessage] = useState("");
+  const [isSuccess, setIsSuccess] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
     if (formData.get("password") !== formData.get("passwordConfirm")) {
       setMessage("비밀번호가 일치하지 않습니다.");
+      setIsSuccess(false);
       return;
     }
 
-    setMessage("회원가입 기능은 서버 연결 후 이용할 수 있습니다.");
+    setMessage("");
+    setIsSubmitting(true);
+
+    try {
+      await apiRequest("/auth/signup/student", {
+        method: "POST",
+        body: {
+          role: "STUDENT",
+          name: formData.get("name"),
+          email: formData.get("email"),
+          number: formData.get("number"),
+          password: formData.get("password"),
+          passwordConfirm: formData.get("passwordConfirm"),
+          grade: formData.get("grade"),
+        },
+      });
+      setMessage("회원가입이 완료되었습니다. 로그인해 주세요.");
+      setIsSuccess(true);
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "회원가입에 실패했습니다.",
+      );
+      setIsSuccess(false);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -76,6 +105,50 @@ export default function SignupPage() {
 
           <div>
             <label
+              htmlFor="signup-number"
+              className="mb-2 block text-sm font-bold"
+            >
+              휴대폰 번호
+            </label>
+            <input
+              id="signup-number"
+              name="number"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              pattern="[+]?[0-9]{10,15}"
+              maxLength={16}
+              required
+              placeholder="숫자만 입력해 주세요"
+              className="h-[50px] w-full rounded-xl border border-[#dce5dd] px-4 text-sm outline-none transition focus:border-[#29483b]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="signup-grade"
+              className="mb-2 block text-sm font-bold"
+            >
+              학년 구분
+            </label>
+            <select
+              id="signup-grade"
+              name="grade"
+              required
+              defaultValue=""
+              className="h-[50px] w-full rounded-xl border border-[#dce5dd] bg-white px-4 text-sm outline-none transition focus:border-[#29483b]"
+            >
+              <option value="" disabled>
+                학년 구분을 선택해 주세요
+              </option>
+              <option value="MIDDLE">중학생</option>
+              <option value="HIGH">고등학생</option>
+              <option value="UNIV">대학생</option>
+            </select>
+          </div>
+
+          <div>
+            <label
               htmlFor="signup-password"
               className="mb-2 block text-sm font-bold"
             >
@@ -87,8 +160,9 @@ export default function SignupPage() {
               type="password"
               autoComplete="new-password"
               minLength={8}
+              maxLength={15}
               required
-              placeholder="8자 이상 입력해 주세요"
+              placeholder="8자 이상 15자 이하로 입력해 주세요"
               className="h-[50px] w-full rounded-xl border border-[#dce5dd] px-4 text-sm outline-none transition focus:border-[#29483b]"
             />
           </div>
@@ -106,6 +180,7 @@ export default function SignupPage() {
               type="password"
               autoComplete="new-password"
               minLength={8}
+              maxLength={15}
               required
               placeholder="비밀번호를 다시 입력해 주세요"
               className="h-[50px] w-full rounded-xl border border-[#dce5dd] px-4 text-sm outline-none transition focus:border-[#29483b]"
@@ -124,12 +199,16 @@ export default function SignupPage() {
 
           <button
             type="submit"
+            disabled={isSubmitting}
             className="h-[52px] rounded-xl border-0 bg-[#29483b] text-sm font-bold text-white transition hover:bg-[#203a30]"
           >
-            가입하기
+            {isSubmitting ? "가입 중..." : "가입하기"}
           </button>
 
-          <p aria-live="polite" className="min-h-5 text-center text-sm text-[#9b493f]">
+          <p
+            aria-live="polite"
+            className={`min-h-5 text-center text-sm ${isSuccess ? "text-[#29483b]" : "text-[#9b493f]"}`}
+          >
             {message}
           </p>
         </form>

@@ -6,16 +6,40 @@ import logo from "../../assets/logo.png";
 import sproutIcon from "../../assets/sprout.png";
 import heroImage from "../../assets/usagi.png";
 import { startSession } from "../../auth/session";
+import { apiRequest } from "../../api/client";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    startSession(rememberMe);
-    navigate("/", { replace: true });
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    const formData = new FormData(event.currentTarget);
+
+    try {
+      const session = await apiRequest("/auth/login", {
+        method: "POST",
+        body: {
+          email: formData.get("email"),
+          password: formData.get("password"),
+        },
+      });
+
+      startSession(rememberMe, session);
+      navigate("/", { replace: true });
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "로그인에 실패했습니다.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -104,10 +128,10 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="contents">
-          {/* 아이디 입력 */}
+          {/* 이메일 입력 */}
           <div className="flex flex-col gap-2">
             <label htmlFor="login-id" className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]">
-              아이디 또는 이메일
+              이메일
             </label>
 
             <div className="relative">
@@ -119,9 +143,11 @@ export default function LoginPage() {
 
               <input
                 id="login-id"
-                type="text"
+                name="email"
+                type="email"
+                autoComplete="email"
                 required
-                placeholder="아이디 또는 이메일을 입력해 주세요"
+                placeholder="이메일을 입력해 주세요"
                 className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
               />
             </div>
@@ -152,13 +178,21 @@ export default function LoginPage() {
 
               <input
                 id="login-password"
+                name="password"
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
                 required
                 placeholder="비밀번호를 입력해 주세요"
                 className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
               />
             </div>
           </div>
+
+          {errorMessage && (
+            <p role="alert" className="text-sm text-[#9b493f]">
+              {errorMessage}
+            </p>
+          )}
 
           {/* 로그인 옵션 */}
           <div className="flex w-full items-center justify-between">
@@ -194,9 +228,10 @@ export default function LoginPage() {
           {/* 로그인 버튼 */}
           <button
             type="submit"
+            disabled={isSubmitting}
             className="h-[54px] min-h-[54px] w-full shrink-0 rounded-[14px] border-0 bg-[#29483b] px-6 text-white hover:opacity-80"
           >
-            로그인 →
+            {isSubmitting ? "로그인 중..." : "로그인 →"}
           </button>
           </form>
 

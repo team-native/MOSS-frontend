@@ -1,578 +1,668 @@
-import { useState } from "react";
-
-const initialStore = {
-  name: "에이밍 스터디카페 용봉점",
-  type: "스터디카페",
-  address: "광주광역시 북구 용봉로 77, 3층",
-  description:
-    "집중이 오래 이어지는 조용한 좌석과 안정적인 조도를 갖춘 용봉동 스터디 공간입니다.",
-  phone: "062-123-4567",
-  sns: "instagram.com/m00lg",
-};
-
-const initialHours = [
-  { day: "평일", time: "00:00 ~ 24:00", detail: "24시간" },
-  { day: "토요일", time: "00:00 ~ 24:00", detail: "24시간" },
-  { day: "일요일", time: "00:00 ~ 24:00", detail: "24시간" },
-];
-
-const initialPrices = [
-  { id: 1, name: "1시간 이용권 · 대표", price: "2,500" },
-  { id: 2, name: "4시간 이용권", price: "8,000" },
-  { id: 3, name: "종일 이용권", price: "12,000" },
-];
-
-const initialFacilities = [
-  "와이파이",
-  "전 좌석 콘센트",
-  "노트북 가능",
-  "등록 부스",
-  "프린터",
-  "사물함",
-];
+import { useEffect, useRef, useState } from "react";
+import { apiRequest, getAssetUrl } from "../../api/client";
+import { businessPlacePath } from "../../api/business";
 
 const facilityOptions = [
-  "와이파이",
-  "전 좌석 콘센트",
-  "노트북 가능",
-  "등록 부스",
-  "프린터",
-  "사물함",
-  "화장실",
-  "주차장",
-  "냉난방",
-  "음료 제공",
+  ["OUTLETS", "콘센트"],
+  ["WIFI", "와이파이"],
+  ["OUTSIDE_FOOD", "외부 음식"],
+  ["STUDY_ROOM", "스터디룸"],
+  ["PRINTER", "프린터"],
+  ["LOCKER", "사물함"],
+  ["PARKING", "주차"],
+  ["BEVERAGES", "음료 제공"],
+  ["LAPTOP", "노트북"],
+  ["CALL_ROOM", "통화룸"],
+];
+
+const typeOptions = [
+  ["STUDY_CAFE", "스터디카페"],
+  ["CAFE", "카페"],
+  ["LIBRARY", "도서관"],
+  ["OTHER", "기타"],
+];
+
+const ageOptions = [
+  ["ALL_AGES", "연령 제한 없음"],
+  ["HIGH_SCHOOL_AND_ABOVE", "고등학생 이상"],
+  ["ADULT_ONLY", "성인 전용"],
+];
+
+const noiseOptions = [
+  ["QUIET", "조용"],
+  ["NORMAL", "보통"],
+  ["TALK", "대화 가능"],
+];
+
+const callOptions = [
+  ["NOT_ALLOWED", "통화 불가"],
+  ["ROOM_ONLY", "통화룸에서 가능"],
+  ["ALLOWED", "통화 가능"],
 ];
 
 const inputStyle =
-  "w-full rounded-xl border border-[#E2E8E2] bg-white px-4 py-3 text-sm text-[#34463D] outline-none transition focus:border-[#4E7160]";
+  "mt-2 w-full rounded-xl border border-[#E2E8E2] bg-white px-4 py-3 text-sm text-[#34463D] outline-none focus:border-[#4E7160]";
 
-const labelStyle = "mb-2 block text-sm font-semibold text-[#283A31]";
+const labelStyle = "block text-sm font-semibold text-[#283A31]";
 
-function SectionTitle({ children, action }) {
-  return (
-    <div className="mb-5 flex items-center justify-between">
-      <h2 className="text-lg font-bold text-[#263A30]">{children}</h2>
-      {action}
-    </div>
-  );
-}
+const emptyProduct = { name: "", price: "", status: "VISIBLE" };
 
-function StorePage() {
-  const [store, setStore] = useState(initialStore);
-  const [hours, setHours] = useState(initialHours);
-  const [prices, setPrices] = useState(initialPrices);
-  const [facilities, setFacilities] = useState(initialFacilities);
-
-  const [noise, setNoise] = useState("매우 조용");
-  const [callPolicy, setCallPolicy] = useState("통화 부스에서 가능");
-  const [ageLimit, setAgeLimit] = useState("중학생 이상");
-
-  const [editingPrice, setEditingPrice] = useState(null);
-  const [priceName, setPriceName] = useState("");
-  const [priceValue, setPriceValue] = useState("");
-  const [showPriceForm, setShowPriceForm] = useState(false);
-
-  const [showHolidayForm, setShowHolidayForm] = useState(false);
-  const [holiday, setHoliday] = useState("");
-
+export default function StorePage() {
+  const photoInput = useRef(null);
+  const [store, setStore] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [photoList, setPhotoList] = useState(null);
+  const [productForm, setProductForm] = useState(emptyProduct);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [errorMessage, setErrorMessage] = useState("");
   const [message, setMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const updateStore = (field, value) => {
-    setStore((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const toggleFacility = (facility) => {
-    setFacilities((prev) =>
-      prev.includes(facility)
-        ? prev.filter((item) => item !== facility)
-        : [...prev, facility],
-    );
-  };
-
-  const addHoliday = () => {
-    if (!holiday) return;
-
-    setHours((prev) => [
-      ...prev,
-      { day: holiday, time: "휴무", detail: "임시 휴무" },
-    ]);
-
-    setHoliday("");
-    setShowHolidayForm(false);
-  };
-
-  const openPriceForm = (price = null) => {
-    setEditingPrice(price?.id ?? null);
-    setPriceName(price?.name ?? "");
-    setPriceValue(price?.price ?? "");
-    setShowPriceForm(true);
-  };
-
-  const savePrice = () => {
-    if (!priceName.trim() || !priceValue.trim()) {
-      alert("이용권 이름과 가격을 입력해주세요.");
-      return;
+  useEffect(() => {
+    let cancelled = false;
+    async function initialize() {
+      try {
+        const [storeResponse, productResponse, photoResponse] =
+          await Promise.all([
+            apiRequest(businessPlacePath()),
+            apiRequest(businessPlacePath("/products")),
+            apiRequest(businessPlacePath("/photos")),
+          ]);
+        if (cancelled) return;
+        setStore({
+          ...storeResponse,
+          contactNumber: storeResponse.contactNumber || "",
+          description: storeResponse.description || "",
+          operatingHours: storeResponse.operatingHours || "",
+          holidays: storeResponse.holidays || "",
+        });
+        setProducts(productResponse);
+        setPhotoList(photoResponse);
+      } catch (error) {
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error ? error.message : "매장 정보를 불러오지 못했습니다.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
     }
 
-    if (editingPrice) {
-      setPrices((prev) =>
-        prev.map((item) =>
-          item.id === editingPrice
-            ? { ...item, name: priceName, price: priceValue }
-            : item,
-        ),
+    initialize();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function updateStore(field, value) {
+    setStore((current) => ({ ...current, [field]: value }));
+  }
+
+  function toggleFacility(facility) {
+    setStore((current) => ({
+      ...current,
+      facilities: current.facilities.includes(facility)
+        ? current.facilities.filter((item) => item !== facility)
+        : [...current.facilities, facility],
+    }));
+  }
+
+  async function saveStore(event) {
+    event.preventDefault();
+    setErrorMessage("");
+    setIsSaving(true);
+    try {
+      const requestBody = {
+        name: store.name.trim(),
+        address: store.address.trim(),
+        placeType: store.placeType,
+        latitude: Number(store.latitude),
+        longitude: Number(store.longitude),
+        contactNumber: store.contactNumber.trim() || null,
+        description: store.description.trim() || null,
+        operatingHours: store.operatingHours.trim() || null,
+        holidays: store.holidays.trim() || null,
+        minimumHourlyPrice: Number(store.minimumHourlyPrice),
+        maximumHourlyPrice: Number(store.maximumHourlyPrice),
+        ageRestriction: store.ageRestriction,
+        preferredAgeGroups: store.preferredAgeGroups,
+        noiseLevel: store.noiseLevel,
+        callAvailability: store.callAvailability,
+        facilities: store.facilities,
+      };
+      const updatedStore = await apiRequest(businessPlacePath(), {
+        method: "PUT",
+        body: requestBody,
+      });
+      setStore((current) => ({ ...current, ...updatedStore }));
+      setMessage("매장 정보를 저장했습니다.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "매장 정보를 저장하지 못했습니다.",
       );
-    } else {
-      setPrices((prev) => [
-        ...prev,
-        {
-          id: Date.now(),
-          name: priceName,
-          price: priceValue,
-        },
-      ]);
+    } finally {
+      setIsSaving(false);
     }
+  }
 
-    setShowPriceForm(false);
-    setEditingPrice(null);
-  };
+  function startProductEdit(product) {
+    setEditingProduct(product);
+    setProductForm({
+      name: product.name,
+      price: String(product.price),
+      status: product.status,
+    });
+  }
 
-  const deletePrice = (id) => {
-    if (!window.confirm("이 이용권을 삭제할까요?")) return;
-    setPrices((prev) => prev.filter((item) => item.id !== id));
-  };
+  function resetProductForm() {
+    setEditingProduct(null);
+    setProductForm(emptyProduct);
+  }
 
-  const saveStore = () => {
-    setMessage("매장 정보가 저장되었습니다.");
-    setTimeout(() => setMessage(""), 2500);
-  };
+  async function saveProduct(event) {
+    event.preventDefault();
+    const requestBody = {
+      name: productForm.name.trim(),
+      price: Number(productForm.price),
+      status: productForm.status,
+      sortOrder: editingProduct?.sortOrder ?? products.length,
+    };
+    try {
+      await apiRequest(
+        editingProduct
+          ? businessPlacePath(`/products/${encodeURIComponent(editingProduct.id)}`)
+          : businessPlacePath("/products"),
+        {
+          method: editingProduct ? "PUT" : "POST",
+          body: requestBody,
+        },
+      );
+      setProducts(await apiRequest(businessPlacePath("/products")));
+      resetProductForm();
+      setErrorMessage("");
+      setMessage("이용권 정보를 저장했습니다.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "이용권을 저장하지 못했습니다.",
+      );
+    }
+  }
 
-  const completion = Math.min(
-    100,
-    Math.round(
-      ([
-        store.name,
-        store.address,
-        store.description,
-        store.phone,
-        store.sns,
-        facilities.length > 0,
-        prices.length > 0,
-      ].filter(Boolean).length /
-        7) *
-        100,
-    ),
-  );
+  async function deleteProduct(productId) {
+    if (!window.confirm("이 상품을 삭제하시겠습니까?")) return;
+    try {
+      await apiRequest(
+        businessPlacePath(`/products/${encodeURIComponent(productId)}`),
+        { method: "DELETE" },
+      );
+      setProducts((current) =>
+        current.filter((product) => product.id !== productId),
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "이용권을 삭제하지 못했습니다.",
+      );
+    }
+  }
+
+  async function uploadPhoto(event, isRepresentative) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("photo", file);
+    try {
+      await apiRequest(
+        businessPlacePath(
+          isRepresentative ? "/photos/representative" : "/photos",
+        ),
+        {
+          method: isRepresentative ? "PUT" : "POST",
+          body: formData,
+        },
+      );
+      const response = await apiRequest(businessPlacePath("/photos"));
+      setPhotoList(response);
+      setErrorMessage("");
+      setMessage("매장 사진을 저장했습니다.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "사진을 저장하지 못했습니다.",
+      );
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  async function deletePhoto(photoId) {
+    if (!window.confirm("이 사진을 삭제하시겠습니까?")) return;
+    try {
+      await apiRequest(
+        businessPlacePath(`/photos/${encodeURIComponent(photoId)}`),
+        { method: "DELETE" },
+      );
+      setPhotoList(await apiRequest(businessPlacePath("/photos")));
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "사진을 삭제하지 못했습니다.",
+      );
+    }
+  }
+
+  async function toggleVisibility() {
+    try {
+      const publiclyVisible = !photoList.publiclyVisible;
+      await apiRequest(businessPlacePath("/visibility"), {
+        method: "PATCH",
+        body: { publiclyVisible },
+      });
+      setPhotoList((current) => ({ ...current, publiclyVisible }));
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "공개 상태를 변경하지 못했습니다.",
+      );
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <main className="min-h-screen bg-[#F7F5ED] px-6 py-16 text-sm text-[#7B867D]">
+        매장 정보를 불러오는 중입니다.
+      </main>
+    );
+  }
+
+  if (!store || !photoList) {
+    return (
+      <main className="min-h-screen bg-[#F7F5ED] px-6 py-16">
+        <p role="alert" className="text-sm text-[#9B493F]">
+          {errorMessage || "매장 정보를 찾을 수 없습니다."}
+        </p>
+      </main>
+    );
+  }
 
   return (
-    <main className="min-h-screen bg-[#F7F5ED] px-6 pb-[72px] pt-[52px] md:px-[72px]">
+    <main className="min-h-screen bg-[#F7F5ED] px-6 pb-16 pt-[52px] md:px-[72px]">
       <div className="mx-auto max-w-[1296px]">
-        {/* 페이지 제목 */}
-        <div className="mb-5 flex items-end justify-between">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="mb-2 text-[11px] font-bold text-[#527563]">
               STORE MANAGEMENT
             </p>
-            <h1 className="text-3xl font-bold text-[#1E3329]">
-              매장 정보 관리
-            </h1>
+            <h1 className="text-3xl font-bold text-[#1E3329]">매장 정보 관리</h1>
             <p className="mt-3 text-sm text-[#7B867D]">
-              방문자가 믿고 찾을 수 있도록 운영 정보를 최신 상태로 유지해
-              주세요.
+              매장 정보, 상품, 사진을 관리할 수 있습니다.
             </p>
           </div>
-
-          <div className="text-right">
-            <p className="mb-2 text-[10px] text-[#9BA39B]">
-              최종 수정 2026.09.28 14:32
-            </p>
-            <button
-              onClick={saveStore}
-              className="rounded-xl bg-[#294B3D] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#1E3C30]"
-            >
-              변경사항 저장 ›
-            </button>
-          </div>
+          <button
+            form="store-form"
+            type="submit"
+            disabled={isSaving}
+            className="rounded-xl bg-[#294B3D] px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
+          >
+            {isSaving ? "저장 중..." : "변경사항 저장"}
+          </button>
         </div>
 
-        {/* 매장 요약 */}
-        <section className="mb-7 flex flex-col items-center justify-between gap-4 rounded-[22px] bg-[#4E7160] p-4 text-white sm:flex-row sm:px-5">
-          <div className="flex items-center gap-4">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F0E8DC] text-4xl">
-              🐰
-            </div>
+        {errorMessage && (
+          <p role="alert" className="mb-4 text-sm text-[#9B493F]">
+            {errorMessage}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="mb-4 text-sm text-[#29483B]">
+            {message}
+          </p>
+        )}
 
-            <div>
-              <div className="mb-1 flex flex-wrap gap-2 text-[10px] font-bold">
-                <span className="rounded-full bg-white px-2 py-1 text-[#294B3D]">
-                  공개 중
-                </span>
-                <span className="rounded-full bg-[#DCE8D9] px-2 py-1 text-[#294B3D]">
-                  사업자 인증 완료
-                </span>
-              </div>
-              <h2 className="font-bold">{store.name}</h2>
-              <p className="mt-1 text-xs text-[#D5E0D8]">{store.address}</p>
-            </div>
+        <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-[#4E7160] p-5 text-white">
+          <div>
+            <span className="rounded-full bg-white px-2 py-1 text-[10px] font-bold text-[#294B3D]">
+              {photoList.publiclyVisible ? "공개 중" : "비공개"}
+            </span>
+            <h2 className="mt-3 font-bold">{store.name}</h2>
+            <p className="mt-1 text-xs text-[#D5E0D8]">{store.address}</p>
           </div>
-
-          <button className="shrink-0 rounded-xl bg-white px-5 py-3 text-xs font-bold text-[#294B3D] hover:bg-[#EEF3EE]">
-            공개 화면 보기
+          <button
+            type="button"
+            onClick={toggleVisibility}
+            className="rounded-xl bg-white px-5 py-3 text-xs font-bold text-[#294B3D]"
+          >
+            {photoList.publiclyVisible ? "매장 비공개" : "매장 공개"}
           </button>
         </section>
 
-        {/* 기본 정보 + 오른쪽 정보 */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[2fr_0.9fr]">
+        <form id="store-form" onSubmit={saveStore}>
           <section className="rounded-[22px] border border-[#E3E8E2] bg-white p-6">
-            <SectionTitle
-              action={
-                <span className="rounded-full bg-[#F8EEDC] px-3 py-1 text-[10px] font-bold text-[#A77A3E]">
-                  필수
-                </span>
-              }
-            >
-              기본 정보
-            </SectionTitle>
-
+            <h2 className="mb-5 text-lg font-bold text-[#263A30]">기본 정보</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelStyle}>매장명</label>
+              <label className={labelStyle}>
+                매장명
                 <input
+                  required
+                  maxLength={150}
                   className={inputStyle}
                   value={store.name}
-                  onChange={(e) => updateStore("name", e.target.value)}
+                  onChange={(event) => updateStore("name", event.target.value)}
                 />
-              </div>
-
-              <div>
-                <label className={labelStyle}>공간 유형</label>
+              </label>
+              <label className={labelStyle}>
+                공간 유형
                 <select
                   className={inputStyle}
-                  value={store.type}
-                  onChange={(e) => updateStore("type", e.target.value)}
+                  value={store.placeType}
+                  onChange={(event) => updateStore("placeType", event.target.value)}
                 >
-                  <option>스터디카페</option>
-                  <option>독서실</option>
-                  <option>카페</option>
-                  <option>공유오피스</option>
+                  {typeOptions.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
                 </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className={labelStyle}>매장 주소　·　주소 변경</label>
+              </label>
+              <label className={`${labelStyle} sm:col-span-2`}>
+                주소
                 <input
+                  required
+                  maxLength={500}
                   className={inputStyle}
                   value={store.address}
-                  onChange={(e) => updateStore("address", e.target.value)}
+                  onChange={(event) => updateStore("address", event.target.value)}
                 />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className={labelStyle}>매장 소개</label>
+              </label>
+              <label className={`${labelStyle} sm:col-span-2`}>
+                매장 소개
                 <textarea
-                  className={`${inputStyle} min-h-[95px] resize-y`}
+                  maxLength={3000}
+                  rows={4}
+                  className={inputStyle}
                   value={store.description}
-                  onChange={(e) => updateStore("description", e.target.value)}
+                  onChange={(event) => updateStore("description", event.target.value)}
                 />
-              </div>
-
-              <div>
-                <label className={labelStyle}>전화번호</label>
+              </label>
+              <label className={labelStyle}>
+                전화번호
                 <input
+                  maxLength={30}
                   className={inputStyle}
-                  value={store.phone}
-                  onChange={(e) => updateStore("phone", e.target.value)}
+                  value={store.contactNumber}
+                  onChange={(event) => updateStore("contactNumber", event.target.value)}
                 />
-              </div>
-
-              <div>
-                <label className={labelStyle}>홈페이지 / SNS</label>
+              </label>
+              <label className={labelStyle}>
+                운영 시간
                 <input
+                  maxLength={1000}
                   className={inputStyle}
-                  value={store.sns}
-                  onChange={(e) => updateStore("sns", e.target.value)}
+                  value={store.operatingHours}
+                  onChange={(event) => updateStore("operatingHours", event.target.value)}
+                  placeholder="예: 매일 09:00-22:00"
                 />
-              </div>
-            </div>
-          </section>
-
-          {/* 오른쪽 정보 */}
-          <div className="flex flex-col gap-4">
-            <section className="rounded-[22px] bg-[#F1E7D2] p-6">
-              <h2 className="mb-3 text-lg font-bold text-[#263A30]">
-                정보 완성도
-              </h2>
-
-              <div className="flex items-end gap-4">
-                <span className="text-3xl font-bold text-[#315846]">
-                  {completion}%
-                </span>
-                <span className="mb-1 text-[10px] text-[#8A8A76]">
-                  {completion >= 90 ? "매우 좋음" : "정보 입력 필요"}
-                </span>
-              </div>
-
-              <div className="mt-4 h-[6px] overflow-hidden rounded-full bg-white">
-                <div
-                  className="h-full rounded-full bg-[#315846] transition-all"
-                  style={{ width: `${completion}%` }}
+              </label>
+              <label className={labelStyle}>
+                휴무일
+                <input
+                  maxLength={500}
+                  className={inputStyle}
+                  value={store.holidays}
+                  onChange={(event) => updateStore("holidays", event.target.value)}
                 />
-              </div>
-
-              <p className="mt-4 text-[10px] text-[#8A8A76]">
-                좌석 배치 사진을 2장 더 추가하면 정보가 더 풍부해져요.
-              </p>
-            </section>
-
-            <section className="rounded-[22px] border border-[#E3E8E2] bg-white p-6">
-              <h2 className="mb-4 text-lg font-bold text-[#263A30]">
-                최근 변경 기록
-              </h2>
-
-              {[
-                ["09.28", "대표 가격 수정 · 2,500원"],
-                ["09.21", "운영 시간 확인 · 변경 없음"],
-                ["09.14", "시설 정보 추가 · 등록 부스"],
-              ].map(([date, content]) => (
-                <div
-                  key={date}
-                  className="mb-3 flex items-center gap-4 text-[10px] last:mb-0"
+              </label>
+              <label className={labelStyle}>
+                위도
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  min="-90"
+                  max="90"
+                  className={inputStyle}
+                  value={store.latitude}
+                  onChange={(event) => updateStore("latitude", event.target.value)}
+                />
+              </label>
+              <label className={labelStyle}>
+                경도
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  min="-180"
+                  max="180"
+                  className={inputStyle}
+                  value={store.longitude}
+                  onChange={(event) => updateStore("longitude", event.target.value)}
+                />
+              </label>
+              <label className={labelStyle}>
+                최저 시간당 가격
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  className={inputStyle}
+                  value={store.minimumHourlyPrice}
+                  onChange={(event) => updateStore("minimumHourlyPrice", event.target.value)}
+                />
+              </label>
+              <label className={labelStyle}>
+                최고 시간당 가격
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  className={inputStyle}
+                  value={store.maximumHourlyPrice}
+                  onChange={(event) => updateStore("maximumHourlyPrice", event.target.value)}
+                />
+              </label>
+              <label className={labelStyle}>
+                연령 제한
+                <select
+                  className={inputStyle}
+                  value={store.ageRestriction}
+                  onChange={(event) => updateStore("ageRestriction", event.target.value)}
                 >
-                  <span className="text-[#A2ACA2]">{date}</span>
-                  <span className="text-[#53665A]">{content}</span>
-                </div>
-              ))}
-            </section>
-
-            <div className="rounded-[20px] bg-[#EDF1E9] p-5 text-[10px] leading-5 text-[#849184]">
-              매장 정보가 실제와 다르면 이용자의 정보 오류 제보가 접수될 수
-              있어요.
+                  {ageOptions.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className={labelStyle}>
+                소음 정도
+                <select
+                  className={inputStyle}
+                  value={store.noiseLevel}
+                  onChange={(event) => updateStore("noiseLevel", event.target.value)}
+                >
+                  {noiseOptions.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className={labelStyle}>
+                통화 정책
+                <select
+                  className={inputStyle}
+                  value={store.callAvailability}
+                  onChange={(event) => updateStore("callAvailability", event.target.value)}
+                >
+                  {callOptions.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
-          </div>
-        </div>
 
-        {/* 운영 시간 + 가격 정보 */}
-        <div className="mt-5 grid grid-cols-1 items-start gap-5 md:grid-cols-2">
-          <section className="rounded-[22px] bg-[#EDF1E9] p-6">
-            <SectionTitle>운영 시간</SectionTitle>
-            <p className="mb-4 text-[11px] text-[#849184]">
-              임시 휴무는 별도로 등록할 수 있어요.
-            </p>
-
-            <div className="space-y-2">
-              {hours.map((item, index) => (
-                <div
-                  key={`${item.day}-${index}`}
-                  className="flex items-center justify-between rounded-xl bg-white px-4 py-3 text-xs"
-                >
-                  <span className="font-bold text-[#34463D]">{item.day}</span>
-                  <span
-                    className={
-                      item.time === "휴무" ? "text-[#B56A55]" : "text-[#63796A]"
-                    }
+            <fieldset className="mt-6">
+              <legend className="text-sm font-bold text-[#283A31]">시설</legend>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {facilityOptions.map(([value, label]) => (
+                  <label
+                    key={value}
+                    className="flex items-center gap-2 rounded-full border border-[#E2E8E2] px-3 py-2 text-xs"
                   >
-                    {item.time} · {item.detail}
-                  </span>
-                </div>
-              ))}
-            </div>
+                    <input
+                      type="checkbox"
+                      checked={store.facilities.includes(value)}
+                      onChange={() => toggleFacility(value)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </section>
+        </form>
 
-            {showHolidayForm && (
-              <div className="mt-3 flex gap-2">
-                <input
-                  type="date"
-                  className="min-w-0 flex-1 rounded-lg border border-[#DCE4DA] bg-white px-3 py-2 text-xs"
-                  value={holiday}
-                  onChange={(e) => setHoliday(e.target.value)}
-                />
+        <section className="mt-5 rounded-[22px] border border-[#E3E8E2] bg-white p-6">
+          <h2 className="mb-4 text-lg font-bold text-[#263A30]">이용권 / 상품</h2>
+          <div className="space-y-2">
+            {products.map((product) => (
+              <article
+                key={product.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#EDF1E9] px-4 py-3"
+              >
+                <div>
+                  <strong className="text-sm text-[#34463D]">{product.name}</strong>
+                  <p className="mt-1 text-xs text-[#527563]">
+                    {product.price.toLocaleString()}원 · {product.status}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => startProductEdit(product)}
+                    className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#385846]"
+                  >
+                    수정
+                  </button>
+                  <button
+                    onClick={() => deleteProduct(product.id)}
+                    className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#A36B5D]"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </article>
+            ))}
+            {products.length === 0 && (
+              <p className="text-sm text-[#829087]">등록된 상품이 없습니다.</p>
+            )}
+          </div>
+          <form onSubmit={saveProduct} className="mt-5 grid gap-3 sm:grid-cols-4">
+            <input
+              required
+              minLength={1}
+              maxLength={20}
+              placeholder="상품명"
+              value={productForm.name}
+              onChange={(event) =>
+                setProductForm((current) => ({ ...current, name: event.target.value }))
+              }
+              className="rounded-xl border border-[#E2E8E2] px-3 py-2 text-sm"
+            />
+            <input
+              required
+              type="number"
+              min="0"
+              max="1000000"
+              placeholder="가격"
+              value={productForm.price}
+              onChange={(event) =>
+                setProductForm((current) => ({ ...current, price: event.target.value }))
+              }
+              className="rounded-xl border border-[#E2E8E2] px-3 py-2 text-sm"
+            />
+            <select
+              value={productForm.status}
+              onChange={(event) =>
+                setProductForm((current) => ({ ...current, status: event.target.value }))
+              }
+              className="rounded-xl border border-[#E2E8E2] bg-white px-3 py-2 text-sm"
+            >
+              <option value="VISIBLE">노출</option>
+              <option value="HIDDEN">숨김</option>
+              <option value="SOLD_OUT">품절</option>
+            </select>
+            <div className="flex gap-2">
+              {editingProduct && (
                 <button
-                  onClick={addHoliday}
-                  className="rounded-lg bg-[#294B3D] px-3 text-xs text-white"
-                >
-                  추가
-                </button>
-                <button
-                  onClick={() => setShowHolidayForm(false)}
-                  className="rounded-lg border border-[#DCE4DA] px-3 text-xs"
+                  type="button"
+                  onClick={resetProductForm}
+                  className="flex-1 rounded-xl border border-[#E2E8E2] px-3 py-2 text-xs font-bold"
                 >
                   취소
                 </button>
-              </div>
-            )}
-
-            <button
-              onClick={() => setShowHolidayForm(true)}
-              className="mt-4 rounded-xl border border-[#DCE4DA] bg-white px-4 py-3 text-xs font-bold text-[#385846] hover:bg-[#F7F9F5]"
-            >
-              + 임시 휴무 추가
-            </button>
-          </section>
-
-          <section className="rounded-[22px] border border-[#E3E8E2] bg-white p-6">
-            <SectionTitle
-              action={
-                <button
-                  onClick={() => openPriceForm()}
-                  className="rounded-lg border border-[#E2E8E2] px-3 py-2 text-xs font-bold text-[#385846] hover:bg-[#F3F6F1]"
-                >
-                  이용권 추가
-                </button>
-              }
-            >
-              가격 정보
-            </SectionTitle>
-
-            <div className="space-y-2">
-              {prices.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-[#EDF1E9] px-4 py-3 text-xs"
-                >
-                  <span className="font-bold text-[#34463D]">{item.name}</span>
-
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span className="font-bold text-[#527563]">
-                      {Number(item.price.replaceAll(",", "")).toLocaleString()}
-                      원
-                    </span>
-                    <button
-                      onClick={() => openPriceForm(item)}
-                      className="text-[#60796A] hover:underline"
-                    >
-                      수정
-                    </button>
-                    <button
-                      onClick={() => deletePrice(item.id)}
-                      className="text-[#A36B5D] hover:underline"
-                    >
-                      삭제
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {showPriceForm && (
-              <div className="mt-4 space-y-3 rounded-xl border border-[#E2E8E2] p-4">
-                <h3 className="text-sm font-bold text-[#34463D]">
-                  {editingPrice ? "이용권 수정" : "새 이용권 추가"}
-                </h3>
-
-                <input
-                  className={inputStyle}
-                  placeholder="이용권 이름"
-                  value={priceName}
-                  onChange={(e) => setPriceName(e.target.value)}
-                />
-
-                <input
-                  className={inputStyle}
-                  placeholder="가격 (예: 2500)"
-                  value={priceValue}
-                  onChange={(e) =>
-                    setPriceValue(e.target.value.replace(/[^0-9,]/g, ""))
-                  }
-                />
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    onClick={() => setShowPriceForm(false)}
-                    className="rounded-lg border border-[#E2E8E2] px-4 py-2 text-xs"
-                  >
-                    취소
-                  </button>
-                  <button
-                    onClick={savePrice}
-                    className="rounded-lg bg-[#294B3D] px-4 py-2 text-xs font-bold text-white"
-                  >
-                    저장
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* 시설과 이용 정책 */}
-        <section className="mt-5 rounded-[22px] border border-[#E3E8E2] bg-white p-6">
-          <SectionTitle>시설과 이용 정책</SectionTitle>
-
-          <div className="mb-6 flex flex-wrap gap-2">
-            {facilityOptions.map((facility) => {
-              const selected = facilities.includes(facility);
-
-              return (
-                <button
-                  key={facility}
-                  onClick={() => toggleFacility(facility)}
-                  className={`rounded-full px-4 py-2 text-[11px] font-bold transition ${
-                    selected
-                      ? "bg-[#294B3D] text-white"
-                      : "border border-[#E2E8E2] bg-white text-[#758278] hover:bg-[#F2F5F0]"
-                  }`}
-                >
-                  {selected ? "✓ " : "+ "}
-                  {facility}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <label className={labelStyle}>소음 정도</label>
-              <select
-                className={inputStyle}
-                value={noise}
-                onChange={(e) => setNoise(e.target.value)}
+              )}
+              <button
+                type="submit"
+                className="flex-1 rounded-xl bg-[#294B3D] px-3 py-2 text-xs font-bold text-white"
               >
-                <option>매우 조용</option>
-                <option>조용</option>
-                <option>보통</option>
-                <option>자유로운 분위기</option>
-              </select>
+                {editingProduct ? "수정 저장" : "상품 추가"}
+              </button>
             </div>
-
-            <div>
-              <label className={labelStyle}>통화 정책</label>
-              <select
-                className={inputStyle}
-                value={callPolicy}
-                onChange={(e) => setCallPolicy(e.target.value)}
-              >
-                <option>통화 부스에서 가능</option>
-                <option>외부에서만 가능</option>
-                <option>자유롭게 가능</option>
-                <option>통화 불가능</option>
-              </select>
-            </div>
-
-            <div>
-              <label className={labelStyle}>연령 제한</label>
-              <select
-                className={inputStyle}
-                value={ageLimit}
-                onChange={(e) => setAgeLimit(e.target.value)}
-              >
-                <option>중학생 이상</option>
-                <option>고등학생 이상</option>
-                <option>대학생 이상</option>
-                <option>연령 제한 없음</option>
-              </select>
-            </div>
-          </div>
+          </form>
         </section>
 
-        {/* 저장 안내 */}
-        {message && (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-xl bg-[#294B3D] px-6 py-3 text-sm font-bold text-white shadow-lg">
-            {message}
+        <section className="mt-5 rounded-[22px] border border-[#E3E8E2] bg-white p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-[#263A30]">매장 사진</h2>
+            <div className="flex flex-wrap gap-2">
+              <label className="cursor-pointer rounded-xl border border-[#E2E8E2] px-4 py-2 text-xs font-bold text-[#385846]">
+                대표 사진 변경
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) => uploadPhoto(event, true)}
+                />
+              </label>
+              <label className="cursor-pointer rounded-xl bg-[#294B3D] px-4 py-2 text-xs font-bold text-white">
+                사진 추가
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) => uploadPhoto(event, false)}
+                />
+              </label>
+            </div>
           </div>
-        )}
+          {photoList.representativePhoto && (
+            <figure className="mb-4 max-w-sm">
+              <img
+                src={getAssetUrl(photoList.representativePhoto.url)}
+                alt="매장 대표 사진"
+                className="aspect-video w-full rounded-xl object-cover"
+              />
+              <figcaption className="mt-1 text-xs text-[#829087]">대표 사진</figcaption>
+            </figure>
+          )}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {photoList.photos.map((photo) => (
+              <figure key={photo.id} className="relative">
+                <img
+                  src={getAssetUrl(photo.url)}
+                  alt={photo.originalFilename || "매장 사진"}
+                  className="aspect-square w-full rounded-xl object-cover"
+                />
+                <button
+                  onClick={() => deletePhoto(photo.id)}
+                  className="absolute right-2 top-2 rounded-full bg-white px-2 py-1 text-xs text-[#A36B5D]"
+                  aria-label="사진 삭제"
+                >
+                  삭제
+                </button>
+              </figure>
+            ))}
+          </div>
+          {!photoList.representativePhoto && photoList.photos.length === 0 && (
+            <p className="text-sm text-[#829087]">등록된 사진이 없습니다.</p>
+          )}
+        </section>
       </div>
     </main>
   );
 }
-
-export default StorePage;

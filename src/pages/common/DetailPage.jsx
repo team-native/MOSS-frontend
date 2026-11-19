@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { apiRequest, getAssetUrl } from "../../api/client";
 
 // --- SVG 아이콘 ---
 function StarIcon({ className = "w-4 h-4 text-amber-400" }) {
@@ -85,38 +87,49 @@ function CheckIcon({ className = "w-5 h-5" }) {
   );
 }
 
-function CameraIcon({ className = "w-6 h-6" }) {
-  return (
-    <svg
-      className={className}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-      <circle cx="12" cy="13" r="4" />
-    </svg>
-  );
-}
-
 // --- 모달 컴포넌트 ---
-function InternalReviewWriteModal({ placeName, onClose }) {
+function InternalReviewWriteModal({ placeId, placeName, onClose, onSubmitted }) {
   const [rating, setRating] = useState(4);
   const [hoverRating, setHoverRating] = useState(0);
-  const [noiseLevel, setNoiseLevel] = useState("quiet");
-  const [reviewText, setReviewText] = useState(
-    "매장이 전반적으로 조용해서 백색소음도 만족스럽습니다!",
-  );
+  const [noiseLevel, setNoiseLevel] = useState("QUIET");
+  const [reviewText, setReviewText] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const noiseOptions = [
-    { id: "quiet", label: "매우 조용해요 (집중 전용 스터디존 수준)" },
-    { id: "moderate", label: "적당히 보통이에요 (백색소음 / 무소음 타이핑)" },
+    { id: "QUIET", label: "매우 조용해요 (집중 전용 스터디존 수준)" },
+    { id: "NORMAL", label: "적당히 보통이에요 (백색소음 / 무소음 타이핑)" },
     {
-      id: "noisy",
+      id: "TALK",
       label: "조금 소란스러워요 (카페 음악 / 일상적인 대화 가능)",
     },
   ];
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    try {
+      await apiRequest(`/review/places/${encodeURIComponent(placeId)}`, {
+        method: "POST",
+        body: {
+          rating,
+          noiseLevel,
+          content: reviewText.trim(),
+          photoUrls: [],
+        },
+      });
+      await onSubmitted();
+      onClose();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "리뷰를 등록하지 못했습니다.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 font-sans text-[#1A2920]">
@@ -132,11 +145,7 @@ function InternalReviewWriteModal({ placeName, onClose }) {
         </header>
 
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            alert("리뷰가 등록되었습니다!");
-            onClose();
-          }}
+          onSubmit={handleSubmit}
           className="p-6 space-y-7 overflow-y-auto"
         >
           <div>
@@ -207,25 +216,6 @@ function InternalReviewWriteModal({ placeName, onClose }) {
 
           <div>
             <h3 className="text-[15px] font-bold text-[#1A2920] mb-3">
-              사진 첨부 (선택)
-            </h3>
-            <label className="flex items-center gap-4 p-4 rounded-[18px] border-2 border-dashed border-[#DCDFD9] bg-[#FAF9F5] cursor-pointer">
-              <div className="w-12 h-12 rounded-[14px] bg-[#E8EDE9] flex items-center justify-center text-[#29483B]">
-                <CameraIcon className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-[14px] font-bold text-[#1A2920]">
-                  사진으로 한 눈에 분위기를 보여주세요
-                </p>
-                <p className="text-[12px] text-[#8E9B93] mt-0.5">
-                  내부 분위기, 좌석 사진 등 (최대 3장)
-                </p>
-              </div>
-            </label>
-          </div>
-
-          <div>
-            <h3 className="text-[15px] font-bold text-[#1A2920] mb-3">
               상세 후기 작성
             </h3>
             <textarea
@@ -236,11 +226,18 @@ function InternalReviewWriteModal({ placeName, onClose }) {
             />
           </div>
 
+          {errorMessage && (
+            <p role="alert" className="text-sm text-[#9B493F]">
+              {errorMessage}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="w-full py-4 rounded-[18px] bg-[#3D3533] hover:bg-[#2A2423] text-white font-bold text-[16px]"
+            disabled={isSubmitting}
+            className="w-full py-4 rounded-[18px] bg-[#3D3533] hover:bg-[#2A2423] text-white font-bold text-[16px] disabled:opacity-50"
           >
-            리뷰 등록하기
+            {isSubmitting ? "등록 중..." : "리뷰 등록하기"}
           </button>
         </form>
       </div>
@@ -250,75 +247,250 @@ function InternalReviewWriteModal({ placeName, onClose }) {
 
 // --- 메인 상세 페이지 ---
 export default function DetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [place, setPlace] = useState(null);
+  const [reviewSummary, setReviewSummary] = useState(null);
+  const [reviews, setReviews] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [photos, setPhotos] = useState([]);
   const [isLiked, setIsLiked] = useState(false);
-  const [likeCount, setLikeCount] = useState(1204);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const handleLikeToggle = () => {
-    setIsLiked((prev) => !prev);
-    setLikeCount((prev) => (isLiked ? prev - 1 : prev + 1));
+  async function loadReviews() {
+    try {
+      const response = await apiRequest(
+        `/review/places/${encodeURIComponent(id)}?page=0&size=20`,
+      );
+      setReviewSummary(response);
+      setReviews(
+        response.reviews.map((review) => ({
+          id: review.id,
+          user: "이용자",
+          rating: Number(review.rating).toFixed(1),
+          date: new Date(review.createdAt).toLocaleDateString("ko-KR"),
+          content: review.content,
+          reply: review.businessReply?.content ?? "",
+        })),
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "리뷰를 새로고침하지 못했습니다.",
+      );
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadDetail() {
+      setIsLoading(true);
+      setErrorMessage("");
+      try {
+        const [placeResponse, reviewResponse, productResponse, photoResponse] =
+          await Promise.all([
+            apiRequest(`/places/${encodeURIComponent(id)}`),
+            apiRequest(`/review/places/${encodeURIComponent(id)}?page=0&size=20`),
+            apiRequest(`/places/${encodeURIComponent(id)}/products`),
+            apiRequest(`/places/${encodeURIComponent(id)}/photos`),
+          ]);
+
+        if (cancelled) return;
+        setPlace(placeResponse);
+        setIsLiked(placeResponse.favorited);
+        setReviewSummary(reviewResponse);
+        setReviews(
+          reviewResponse.reviews.map((review) => ({
+            id: review.id,
+            user: "이용자",
+            rating: Number(review.rating).toFixed(1),
+            date: new Date(review.createdAt).toLocaleDateString("ko-KR"),
+            content: review.content,
+            reply: review.businessReply?.content ?? "",
+          })),
+        );
+        setProducts(productResponse);
+        setPhotos([
+          photoResponse.representativePhoto,
+          ...photoResponse.photos,
+        ].filter(Boolean));
+      } catch (error) {
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error ? error.message : "장소 정보를 불러오지 못했습니다.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    loadDetail();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  async function handleLikeToggle() {
+    const nextLiked = !isLiked;
+    try {
+      await apiRequest(`/favorites/${encodeURIComponent(id)}`, {
+        method: nextLiked ? "POST" : "DELETE",
+      });
+      setIsLiked(nextLiked);
+      setErrorMessage("");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "찜 상태를 변경하지 못했습니다.",
+      );
+    }
   };
 
-  const infoList = [
-    { label: "주소", val: "전남광주 북구 비엔날레로 87 (용봉동)" },
-    { label: "운영 시간", val: "매일 00:00~24:00" },
-    { label: "시간당 가격", val: "1시간 2,500원 · 4시간 8,000원" },
-    { label: "연령 제한", val: "중학생 이상 이용 가능" },
-    { label: "소음 정도", val: "매우 조용 · 대화존 분리" },
-    { label: "콘센트·와이파이", val: "전 좌석 콘센트 · 5GHz Wi-Fi" },
-    { label: "통화 가능", val: "별도 통화 부스에서 가능" },
-    { label: "노트북 가능", val: "전 좌석 가능 · 키보드 소음 주의" },
-    { label: "학교와의 거리", val: "전남대학교 정문에서 도보 7분" },
-  ];
+  const typeNames = {
+    STUDY_CAFE: "스터디카페",
+    CAFE: "카페",
+    LIBRARY: "도서관",
+    OTHER: "기타",
+  };
+  const noiseNames = { QUIET: "조용", NORMAL: "보통", TALK: "대화 가능" };
+  const ageNames = {
+    ALL_AGES: "연령 제한 없음",
+    HIGH_SCHOOL_AND_ABOVE: "고등학생 이상",
+    ADULT_ONLY: "성인 전용",
+  };
+  const callNames = {
+    NOT_ALLOWED: "매장 내 통화 불가",
+    ROOM_ONLY: "통화 공간에서 가능",
+    ALLOWED: "통화 가능",
+  };
+  const facilityNames = {
+    outlets: "콘센트",
+    wifi: "와이파이",
+    printer: "프린터",
+    locker: "사물함",
+    parking: "주차",
+    beverages: "음료",
+    studyRoom: "스터디룸",
+    outsideFoodAllowed: "외부 음식",
+    laptopAllowed: "노트북",
+  };
+  const infoList = place
+    ? [
+        { label: "주소", val: place.address },
+        { label: "운영 시간", val: place.operatingHours || "정보 없음" },
+        {
+          label: "시간당 가격",
+          val: products.length
+            ? products
+                .map(
+                  (product) =>
+                    `${product.name} ${product.price.toLocaleString()}원`,
+                )
+                .join(" · ")
+            : `${place.minimumHourlyPrice.toLocaleString()}원 ~ ${place.maximumHourlyPrice.toLocaleString()}원`,
+        },
+        { label: "연령 제한", val: ageNames[place.ageRestriction] },
+        { label: "소음 정도", val: noiseNames[place.noiseLevel] },
+        {
+          label: "시설",
+          val:
+            Object.entries(facilityNames)
+              .filter(([key]) => place[key])
+              .map(([, label]) => label)
+              .join(" · ") || "등록된 시설이 없습니다.",
+        },
+        { label: "통화", val: callNames[place.callAvailability] },
+        { label: "연락처", val: place.contactNumber || "정보 없음" },
+      ]
+    : [];
+  const mentionTags = place
+    ? [
+        { label: "조용", count: place.noiseDistribution.quiet },
+        { label: "보통", count: place.noiseDistribution.normal },
+        { label: "대화 가능", count: place.noiseDistribution.talk },
+      ]
+    : [];
+  const currentReviewSummary = reviewSummary || place;
+  const reviewCount = currentReviewSummary?.reviewCount ?? 0;
+  const averageRating = Number(currentReviewSummary?.averageRating ?? 0).toFixed(1);
+  const noiseDistribution = currentReviewSummary?.noiseDistribution ?? {
+    quiet: 0,
+    normal: 0,
+    talk: 0,
+  };
 
-  const mentionTags = [
-    { label: "콘센트 많음", count: 89 },
-    { label: "매우 조용", count: 74 },
-    { label: "좌석 편안함", count: 63 },
-    { label: "조도 안정적", count: 41 },
-  ];
+  if (isLoading) {
+    return (
+      <main className="min-h-screen bg-[#FAF9F5] px-6 py-20 text-center text-sm text-[#65736B]">
+        장소 정보를 불러오는 중입니다.
+      </main>
+    );
+  }
 
-  const reviews = [
-    {
-      id: 1,
-      user: "개머리판을플란생명체",
-      rating: "5.0",
-      date: "2026.09.28",
-      content:
-        "어떤 이상한 파놈 다람쥐가 붙어서 딱 일할 공간이 필요했는데 너무 조용하고 시설도 좋아서 3일 정도 잘 머물다 갑니다 ㅎㅎ",
-      reply: "업주 답글 · 후기 감사합니다!!",
-    },
-    {
-      id: 2,
-      user: "돼지토끼",
-      rating: "4.5",
-      date: "2026.09.21",
-      content: "굿굿~",
-      reply: null,
-    },
-  ];
+  if (!place) {
+    return (
+      <main className="min-h-screen bg-[#FAF9F5] px-6 py-20 text-center">
+        <p role="alert" className="text-sm text-[#9B493F]">
+          {errorMessage || "장소 정보를 찾을 수 없습니다."}
+        </p>
+        <button
+          onClick={() => navigate("/search")}
+          className="mt-5 rounded-full bg-[#29483B] px-5 py-2.5 text-sm font-bold text-white"
+        >
+          장소 검색으로 돌아가기
+        </button>
+      </main>
+    );
+  }
 
   return (
     <div className="w-full bg-[#FAF9F5] text-[#1E2521] py-8 pb-20 font-sans">
       <main className="max-w-[1200px] mx-auto px-6 sm:px-10">
+        {errorMessage && (
+          <p role="alert" className="mb-4 text-sm text-[#9B493F]">
+            {errorMessage}
+          </p>
+        )}
         <nav className="text-xs text-[#8C9C93] mb-6 flex items-center gap-1.5">
           <span>카페 찾기</span>
           <span>›</span>
-          <span>광주 북구</span>
+          <span>{place.address}</span>
           <span>›</span>
           <span className="text-[#29483B] font-semibold">
-            에이밍 스터디카페
+            {place.name}
           </span>
         </nav>
 
         <section className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-8">
-          <div className="md:col-span-2 bg-[#EAEFEA] h-[340px] sm:h-[420px] rounded-[24px] relative overflow-hidden" />
+          <div className="md:col-span-2 bg-[#EAEFEA] h-[340px] sm:h-[420px] rounded-[24px] relative overflow-hidden">
+            {photos[0] && (
+              <img
+                src={getAssetUrl(photos[0].url)}
+                alt={`${place.name} 사진`}
+                className="h-full w-full object-cover"
+              />
+            )}
+          </div>
           <div className="hidden md:flex flex-col gap-3 h-[340px] sm:h-[420px]">
-            <div className="bg-[#EAEFEA] flex-1 rounded-[24px]" />
-            <div className="bg-[#EAEFEA] flex-1 rounded-[24px] relative flex items-center justify-center">
-              <button className="absolute bottom-4 right-4 bg-white/90 backdrop-blur-sm px-4 py-2 rounded-full text-xs font-bold text-[#18271F] shadow-sm hover:bg-white transition">
-                사진 18장 모두 보기
-              </button>
+            <div className="bg-[#EAEFEA] flex-1 rounded-[24px] overflow-hidden">
+              {photos[1] && (
+                <img
+                  src={getAssetUrl(photos[1].url)}
+                  alt={`${place.name} 사진`}
+                  className="h-full w-full object-cover"
+                />
+              )}
+            </div>
+            <div className="bg-[#EAEFEA] flex-1 rounded-[24px] overflow-hidden">
+              {photos[2] && (
+                <img
+                  src={getAssetUrl(photos[2].url)}
+                  alt={`${place.name} 사진`}
+                  className="h-full w-full object-cover"
+                />
+              )}
             </div>
           </div>
         </section>
@@ -327,25 +499,30 @@ export default function DetailPage() {
           <div className="text-left">
             <div className="flex items-center gap-2 mb-2">
               <span className="bg-[#EBF3F0] text-[#4F705E] text-[11px] font-bold px-2.5 py-0.5 rounded">
-                스터디카페
+                {typeNames[place.type]}
               </span>
-              <span className="text-xs text-[#8C9C93]">영업 중 · 24시간</span>
+              <span className="text-xs text-[#8C9C93]">
+                {place.operatingHours || "운영 시간 정보 없음"}
+              </span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-black text-[#18271F] tracking-tight mb-2">
-              에이밍 스터디카페
+              {place.name}
             </h1>
             <p className="text-sm text-[#65736B] mb-3">
-              집중이 오래 이어지는 조용한 좌석과 안정적인 조도를 갖춘 용봉동
-              스터디 공간
+              {place.description || place.address}
             </p>
             <div className="flex items-center gap-3 text-xs">
               <span className="inline-flex items-center gap-1 text-[#18271F] font-bold">
-                <StarIcon className="w-4 h-4 text-amber-400" /> 4.8
+                <StarIcon className="w-4 h-4 text-amber-400" />{" "}
+                {averageRating}
               </span>
-              <span className="text-[#8C9C93]">리뷰 127개</span>
-              <span className="inline-flex items-center gap-1 text-[#4F705E] font-medium">
-                <MapPinIcon className="w-3.5 h-3.5" /> 현재 위치에서 도보 3분
-              </span>
+              <span className="text-[#8C9C93]">리뷰 {reviewCount}개</span>
+              {place.distanceMeters != null && (
+                <span className="inline-flex items-center gap-1 text-[#4F705E] font-medium">
+                  <MapPinIcon className="w-3.5 h-3.5" />{" "}
+                  {Math.round(place.distanceMeters)}m
+                </span>
+              )}
             </div>
           </div>
 
@@ -355,10 +532,14 @@ export default function DetailPage() {
               className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold transition shadow-sm border ${isLiked ? "bg-[#29483B] text-white border-[#29483B]" : "bg-white text-[#29483B] border-[#E2E8E4] hover:bg-[#EDF2EE]"}`}
             >
               <HeartIcon className="w-4 h-4" filled={isLiked} />
-              <span>찜 {likeCount.toLocaleString()}</span>
+              <span>{isLiked ? "찜 취소" : "찜하기"}</span>
             </button>
             <button
-              onClick={() => alert("정보 오류 제보 화면은 준비 중이에요.")}
+              onClick={() =>
+                navigate(
+                  `/reports?placeId=${encodeURIComponent(place.id)}&placeName=${encodeURIComponent(place.name)}`,
+                )
+              }
               className="px-4 py-2.5 rounded-full text-xs font-medium text-[#65736B] bg-white border border-[#E2E8E4] hover:bg-[#EDF2EE] transition"
             >
               정보 오류 제보
@@ -395,23 +576,29 @@ export default function DetailPage() {
                 오늘 방문하기
               </h3>
               <p className="text-xs text-[#65736B] leading-relaxed mb-5">
-                지상 여유 · 좌석 약 18석
+                {place.address}
                 <br />
-                금호중앙여고 정문에서 도보 7분
-                <br />
-                매일 24시간 영업
+                {place.operatingHours || "운영 시간 정보 없음"}
+                {place.contactNumber && (
+                  <>
+                    <br />
+                    {place.contactNumber}
+                  </>
+                )}
               </p>
-              <button
-                onClick={() => alert("지도 연결 준비 중입니다.")}
-                className="w-full bg-[#29483B] text-white py-3 rounded-full text-xs font-bold hover:bg-[#1A2920] transition shadow-sm"
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${place.latitude},${place.longitude}`}
+                target="_blank"
+                rel="noreferrer"
+                className="block w-full rounded-full bg-[#29483B] py-3 text-center text-xs font-bold text-white transition hover:bg-[#1A2920]"
               >
                 지도에서 길찾기
-              </button>
+              </a>
             </div>
 
             <div className="bg-white border border-[#EAEFEA] p-6 rounded-[24px] shadow-sm">
               <h3 className="font-bold text-base text-[#18271F] mb-4">
-                이용자들이 많이 언급했어요
+                리뷰 소음 응답
               </h3>
               <div className="flex flex-wrap gap-2">
                 {mentionTags.map((tag, idx) => (
@@ -428,47 +615,34 @@ export default function DetailPage() {
           </div>
         </div>
 
-        <section className="bg-[#F3EDDF] border border-[#E2D8C3] p-6 rounded-[24px] mb-12 text-left flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h3 className="font-bold text-lg text-[#18271F]">업주 이벤트</h3>
-              <span className="bg-[#29483B] text-white text-[10px] font-bold px-2 py-0.5 rounded">
-                진행 중
-              </span>
-            </div>
-            <p className="text-xs text-[#65736B] mb-2">
-              매장에서 직접 등록한 소식이에요.
-            </p>
-            <p className="text-sm font-extrabold text-[#18271F]">
-              시험기간 야간권 20% 할인
-            </p>
-            <p className="text-[11px] text-[#8C9C93]">
-              학생증을 보여주시면 22시 이후 6시간권을 할인해 드려요 · 10월
-              31일까지
-            </p>
-          </div>
-          <button
-            onClick={() => alert("쿠폰 받기 완료!")}
-            className="bg-white text-[#29483B] border border-[#E2E8E4] px-5 py-2.5 rounded-full text-xs font-bold hover:bg-[#FAF9F5] transition shrink-0"
-          >
-            쿠폰 보기
-          </button>
-        </section>
+        {place.events?.length > 0 && (
+          <section className="mb-12 space-y-3 text-left">
+            {place.events.map((event) => (
+              <article
+                key={event.id}
+                className="rounded-[24px] border border-[#E2D8C3] bg-[#F3EDDF] p-6"
+              >
+                <h3 className="font-bold text-lg text-[#18271F]">{event.title}</h3>
+                <p className="mt-2 text-sm text-[#65736B]">{event.content}</p>
+                <p className="mt-2 text-[11px] text-[#8C9C93]">
+                  {event.startDate} ~ {event.endDate}
+                </p>
+              </article>
+            ))}
+          </section>
+        )}
 
         <section className="text-left">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-xl font-bold text-[#18271F]">
-                방문자 리뷰 127
+                방문자 리뷰 {reviewCount}
               </h2>
               <p className="text-xs text-[#8C9C93]">
                 실제로 머문 사람들의 경험을 확인해 보세요.
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button className="text-xs text-[#65736B] bg-white border border-[#E2E8E4] px-3 py-1.5 rounded-lg">
-                최신순 ∨
-              </button>
               <button
                 onClick={() => setIsReviewModalOpen(true)}
                 className="bg-[#29483B] text-white px-4 py-2 rounded-full text-xs font-bold hover:bg-[#1A2920] transition"
@@ -481,16 +655,22 @@ export default function DetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
             <div className="bg-[#4F705E] text-white p-8 rounded-[24px] text-left flex flex-col justify-between h-[280px]">
               <div>
-                <span className="text-5xl font-black block mb-2">4.8</span>
+                <span className="text-5xl font-black block mb-2">
+                  {averageRating}
+                </span>
                 <div className="flex items-center gap-1 mb-2">
                   {[...Array(5)].map((_, i) => (
                     <StarIcon key={i} className="w-5 h-5 text-amber-300" />
                   ))}
                 </div>
-                <p className="text-xs text-[#D7E2DB]">127개의 솔직한 평가</p>
+                <p className="text-xs text-[#D7E2DB]">
+                  {reviewCount}개의 솔직한 평가
+                </p>
               </div>
               <div className="pt-4 border-t border-white/20 text-xs text-[#E3ECE7]">
-                재방문 의향 94% · 조용함 4.9
+                조용 {noiseDistribution.quiet} · 보통{" "}
+                {noiseDistribution.normal} · 대화 가능{" "}
+                {noiseDistribution.talk}
               </div>
             </div>
 
@@ -531,8 +711,10 @@ export default function DetailPage() {
       {/* 모달 팝업 */}
       {isReviewModalOpen && (
         <InternalReviewWriteModal
-          placeName="에이밍 스터디카페"
+          placeId={place.id}
+          placeName={place.name}
           onClose={() => setIsReviewModalOpen(false)}
+          onSubmitted={loadReviews}
         />
       )}
     </div>

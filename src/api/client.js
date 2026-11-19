@@ -1,0 +1,54 @@
+import { getAccessToken } from "../auth/session";
+
+export async function apiRequest(path, { body, headers, ...options } = {}) {
+  const requestHeaders = new Headers(headers);
+  const isFormData = body instanceof FormData;
+
+  if (body !== undefined && !isFormData) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+
+  const accessToken = getAccessToken();
+  if (accessToken) {
+    requestHeaders.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  let response;
+  try {
+    response = await fetch(`/api${path}`, {
+      ...options,
+      headers: requestHeaders,
+      body:
+        body === undefined || isFormData ? body : JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        "백엔드에 연결할 수 없습니다. 서버 상태를 확인해 주세요.",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+
+  const responseText = await response.text();
+  let result;
+
+  if (responseText) {
+    try {
+      result = JSON.parse(responseText);
+    } catch {
+      throw new Error("서버 응답을 읽을 수 없습니다.");
+    }
+  }
+
+  if (!response.ok || result?.success === false) {
+    throw new Error(result?.message || `요청에 실패했습니다 (${response.status}).`);
+  }
+
+  return result && Object.hasOwn(result, "data") ? result.data : result;
+}
+
+export function getAssetUrl(path) {
+  return path.startsWith("/api/") ? path : `/api${path}`;
+}

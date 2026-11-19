@@ -1,215 +1,396 @@
-import React from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { apiRequest } from "../../api/client";
 
-function FlagIcon({ className = "w-4 h-4" }) {
-  return (
-    <svg
-      className={className}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-      <line x1="4" y1="22" x2="4" y2="15" />
-    </svg>
-  );
-}
+const issueTypes = [
+  ["PRICE", "가격"],
+  ["AGE_RESTRICTION", "연령 제한"],
+  ["OPERATING_HOURS", "운영 시간"],
+  ["NOISE", "소음 정보"],
+  ["FACILITIES", "시설"],
+  ["OTHER", "기타"],
+];
+
+const placeTypes = [
+  ["STUDY_CAFE", "스터디카페"],
+  ["CAFE", "카페"],
+  ["LIBRARY", "도서관"],
+  ["OTHER", "기타"],
+];
+
+const statusNames = {
+  RECEIVED: "접수",
+  UNDER_REVIEW: "검토 중",
+  ACCEPTED: "승인",
+  COMPLETED: "처리 완료",
+  REJECTED: "반려",
+};
+
+const reportTypeNames = {
+  STUDY_SPOT: "새 스팟 제보",
+  INFO_ERROR: "정보 오류 제보",
+  REVIEW: "리뷰 신고",
+};
 
 export default function ReportPage() {
-  const reports = [
-    {
-      id: 1,
-      place: "메가커피 동림점",
-      status: "반영",
-      statusColor: "bg-[#E8F5E9] text-[#2E7D32]",
-      type: "운영 시간 오류",
-      detail: "평일 마감 시간이 22:00에서 23:00으로 변경되었어요.",
-      date: "2026.09.24",
-    },
-    {
-      id: 2,
-      place: "스타벅스 운암점",
-      status: "검토 중",
-      statusColor: "bg-[#E3F2FD] text-[#1565C0]",
-      type: "콘센트 정보",
-      detail: "2층 창가 좌석의 콘센트 수가 실제와 달라요.",
-      date: "2026.09.18",
-    },
-    {
-      id: 3,
-      place: "할리스 운암점",
-      status: "접수",
-      statusColor: "bg-[#FFF3E0] text-[#E65100]",
-      type: "가격 정보 오류",
-      detail: "4시간권 가격이 7,000원에서 8,000원으로 변경되었어요.",
-      date: "2026.09.11",
-    },
-    {
-      id: 4,
-      place: "일곡도서관",
-      status: "반영",
-      statusColor: "bg-[#E8F5E9] text-[#2E7D32]",
-      type: "시설 정보 추가",
-      detail: "노트북 이용 가능한 좌석 구역을 추가로 알려드렸어요.",
-      date: "2026.08.30",
-    },
-  ];
+  const [searchParams] = useSearchParams();
+  const [reports, setReports] = useState([]);
+  const [selectedReport, setSelectedReport] = useState(null);
+  const [formType, setFormType] = useState("");
+  const [placeId, setPlaceId] = useState(searchParams.get("placeId") || "");
+  const [issueType, setIssueType] = useState("OPERATING_HOURS");
+  const [placeName, setPlaceName] = useState("");
+  const [address, setAddress] = useState("");
+  const [placeType, setPlaceType] = useState("STUDY_CAFE");
+  const [content, setContent] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest("/reports/my")
+      .then((response) => {
+        if (!cancelled) setReports(response);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error ? error.message : "제보 내역을 불러오지 못했습니다.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function openReport(reportId) {
+    setErrorMessage("");
+    try {
+      const report = await apiRequest(`/reports/my/${encodeURIComponent(reportId)}`);
+      setSelectedReport(report);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "제보 상세를 불러오지 못했습니다.",
+      );
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setErrorMessage("");
+    setSuccessMessage("");
+    setIsSubmitting(true);
+
+    try {
+      const requestBody =
+        formType === "INFO_ERROR"
+          ? {
+              placeId: Number(placeId),
+              issueType,
+              content: content.trim(),
+              photoUrls: [],
+            }
+          : {
+              placeName: placeName.trim(),
+              address: address.trim(),
+              placeType,
+              recommendationReason: content.trim(),
+              photoUrls: [],
+            };
+      const submittedReport = await apiRequest(
+        formType === "INFO_ERROR"
+          ? "/reports/info-errors"
+          : "/reports/study-spots",
+        { method: "POST", body: requestBody },
+      );
+      setContent("");
+      setFormType("");
+      setSuccessMessage(
+        formType === "STUDY_SPOT" && submittedReport.alreadyRegistered
+          ? "장소가 이미 등록되어 있습니다."
+          : "제보가 접수되었습니다.",
+      );
+      try {
+        const refreshedReports = await apiRequest("/reports/my");
+        setReports(refreshedReports);
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error
+            ? `제보는 접수됐지만 목록을 새로고침하지 못했습니다: ${error.message}`
+            : "제보는 접수됐지만 목록을 새로고침하지 못했습니다.",
+        );
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "제보를 등록하지 못했습니다.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  const processingCount = reports.filter((report) =>
+    ["RECEIVED", "UNDER_REVIEW"].includes(report.status),
+  ).length;
+  const completedCount = reports.filter(
+    (report) => ["ACCEPTED", "COMPLETED"].includes(report.status),
+  ).length;
 
   return (
-    <div className="bg-[#FAF9F5] min-h-screen text-[#1A2920] px-6 py-10 sm:px-10 lg:px-16">
+    <div className="min-h-screen bg-[#FAF9F5] px-6 py-10 text-[#1A2920] sm:px-10 lg:px-16">
       <div className="mx-auto max-w-5xl">
-        {/* 상단 타이틀 영역 */}
         <section className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <span className="text-[11px] font-bold tracking-widest text-[#4F705E]">
               MY REPORTS
             </span>
             <h1 className="mt-2 text-[32px] font-black tracking-tight sm:text-[38px]">
-              내 정보 오류 제보
+              내 제보
             </h1>
             <p className="mt-1 text-[14px] text-[#5D6B63]">
-              동네 공간을 더 정확하게 만든 제보의 처리 과정을 확인해 보세요.
+              장소 정보 오류를 알리거나 새로운 스팟을 제보할 수 있어요.
             </p>
           </div>
-          <button className="rounded-full bg-[#29483B] px-5 py-3 text-[13px] font-bold text-white transition hover:bg-[#1A2920]">
-            새 정보 제보 ›
-          </button>
-        </section>
-
-        {/* 상단 요약 카드 (3개) */}
-        <section className="mb-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-[22px] border border-[#E2E8E4] bg-white p-5 shadow-sm">
-            <div className="flex items-baseline gap-2">
-              <span className="text-[28px] font-black">5</span>
-              <span className="text-[14px] font-bold">전체 제보</span>
-            </div>
-            <p className="mt-2 text-[12px] text-[#8E9B93]">최근 6개월 기준</p>
-          </div>
-          <div className="rounded-[22px] border border-[#E2E8E4] bg-white p-5 shadow-sm">
-            <div className="flex items-baseline gap-2">
-              <span className="text-[28px] font-black">1</span>
-              <span className="text-[14px] font-bold">검토 중</span>
-            </div>
-            <p className="mt-2 text-[12px] text-[#8E9B93]">평균 2-3일 소요</p>
-          </div>
-          <div className="rounded-[22px] border border-[#E2E8E4] bg-white p-5 shadow-sm">
-            <div className="flex items-baseline gap-2">
-              <span className="text-[28px] font-black">4</span>
-              <span className="text-[14px] font-bold">정보 반영</span>
-            </div>
-            <p className="mt-2 text-[12px] text-[#8E9B93]">반영률 80%</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => {
+                setSelectedReport(null);
+                setFormType("INFO_ERROR");
+              }}
+              className="rounded-full border border-[#E2E8E4] bg-white px-4 py-3 text-[13px] font-bold text-[#29483B]"
+            >
+              정보 오류 제보
+            </button>
+            <button
+              onClick={() => {
+                setSelectedReport(null);
+                setFormType("STUDY_SPOT");
+              }}
+              className="rounded-full bg-[#29483B] px-5 py-3 text-[13px] font-bold text-white"
+            >
+              새 스팟 제보
+            </button>
           </div>
         </section>
 
-        {/* 제보 내역 & 처리 과정 본문 */}
-        <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-[20px] font-black">제보 내역</h2>
-              <div className="flex gap-2">
-                <select className="rounded-full border border-[#E2E8E4] bg-white px-3 py-1.5 text-[12px] text-[#5D6B63] outline-none">
-                  <option>전체 상태</option>
-                  <option>접수</option>
-                  <option>검토 중</option>
-                  <option>반영</option>
-                </select>
-                <select className="rounded-full border border-[#E2E8E4] bg-white px-3 py-1.5 text-[12px] text-[#5D6B63] outline-none">
-                  <option>최신순</option>
-                  <option>오래된순</option>
-                </select>
+        {errorMessage && (
+          <p role="alert" className="mb-4 text-sm text-[#9B493F]">
+            {errorMessage}
+          </p>
+        )}
+        {successMessage && (
+          <p role="status" className="mb-4 text-sm text-[#29483B]">
+            {successMessage}
+          </p>
+        )}
+
+        <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[
+            ["전체 제보", reports.length],
+            ["검토 중", processingCount],
+            ["정보 반영", completedCount],
+          ].map(([label, count]) => (
+            <div
+              key={label}
+              className="rounded-[22px] border border-[#E2E8E4] bg-white p-5"
+            >
+              <div className="flex items-baseline gap-2">
+                <span className="text-[28px] font-black">{count}</span>
+                <span className="text-[14px] font-bold">{label}</span>
               </div>
             </div>
+          ))}
+        </section>
 
+        {formType && (
+          <form
+            onSubmit={handleSubmit}
+            className="mb-8 rounded-[22px] border border-[#E2E8E4] bg-white p-5 sm:p-7"
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-lg font-extrabold">
+                {formType === "INFO_ERROR" ? "정보 오류 제보" : "새 스팟 제보"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setFormType("")}
+                className="text-sm text-[#65736B]"
+              >
+                닫기
+              </button>
+            </div>
+
+            {formType === "INFO_ERROR" ? (
+              <>
+                <label className="mb-4 block text-sm font-bold">
+                  장소 ID
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={placeId}
+                    onChange={(event) => setPlaceId(event.target.value)}
+                    placeholder="장소 상세 화면에서 정보 오류 제보를 선택하면 자동 입력됩니다."
+                    className="mt-2 h-11 w-full rounded-xl border border-[#DCE5DD] px-3 font-normal"
+                  />
+                </label>
+                <label className="mb-4 block text-sm font-bold">
+                  오류 항목
+                  <select
+                    value={issueType}
+                    onChange={(event) => setIssueType(event.target.value)}
+                    className="mt-2 h-11 w-full rounded-xl border border-[#DCE5DD] bg-white px-3 font-normal"
+                  >
+                    {issueTypes.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <>
+                <label className="mb-4 block text-sm font-bold">
+                  장소명
+                  <input
+                    required
+                    maxLength={150}
+                    value={placeName}
+                    onChange={(event) => setPlaceName(event.target.value)}
+                    className="mt-2 h-11 w-full rounded-xl border border-[#DCE5DD] px-3 font-normal"
+                  />
+                </label>
+                <label className="mb-4 block text-sm font-bold">
+                  주소
+                  <input
+                    required
+                    maxLength={500}
+                    value={address}
+                    onChange={(event) => setAddress(event.target.value)}
+                    className="mt-2 h-11 w-full rounded-xl border border-[#DCE5DD] px-3 font-normal"
+                  />
+                </label>
+                <label className="mb-4 block text-sm font-bold">
+                  장소 유형
+                  <select
+                    value={placeType}
+                    onChange={(event) => setPlaceType(event.target.value)}
+                    className="mt-2 h-11 w-full rounded-xl border border-[#DCE5DD] bg-white px-3 font-normal"
+                  >
+                    {placeTypes.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+
+            <label className="mb-4 block text-sm font-bold">
+              {formType === "INFO_ERROR" ? "오류 내용" : "추천 이유 (선택)"}
+              <textarea
+                required={formType === "INFO_ERROR"}
+                minLength={formType === "INFO_ERROR" ? 10 : undefined}
+                maxLength={500}
+                rows={4}
+                value={content}
+                onChange={(event) => setContent(event.target.value)}
+                className="mt-2 w-full rounded-xl border border-[#DCE5DD] p-3 font-normal"
+              />
+            </label>
+            <p className="mb-4 text-xs text-[#8E9B93]">
+              사진 URL 목록을 받는 API만 제공되어 사진 첨부는 생략합니다.
+            </p>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="rounded-xl bg-[#29483B] px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
+            >
+              {isSubmitting ? "등록 중..." : "제보 접수"}
+            </button>
+          </form>
+        )}
+
+        {selectedReport && (
+          <section className="mb-6 rounded-[22px] border border-[#E2E8E4] bg-white p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-extrabold">
+                제보 상세 · {selectedReport.reportNumber}
+              </h2>
+              <button
+                onClick={() => setSelectedReport(null)}
+                className="text-sm text-[#65736B]"
+              >
+                닫기
+              </button>
+            </div>
+            <p className="mt-3 text-sm font-bold">
+              {selectedReport.placeName || reportTypeNames[selectedReport.reportType]}
+            </p>
+            <p className="mt-2 whitespace-pre-wrap text-sm text-[#5D6B63]">
+              {selectedReport.content || selectedReport.recommendationReason}
+            </p>
+            {selectedReport.resultReason && (
+              <p className="mt-3 text-sm text-[#65736B]">
+                처리 결과: {selectedReport.resultReason}
+              </p>
+            )}
+          </section>
+        )}
+
+        <section>
+          <h2 className="mb-4 text-[20px] font-black">제보 내역</h2>
+          {isLoading ? (
+            <p className="py-6 text-sm text-[#65736B]">제보 내역을 불러오는 중입니다.</p>
+          ) : reports.length === 0 ? (
+            <p className="rounded-[22px] bg-white p-6 text-sm text-[#65736B]">
+              제보 내역이 없습니다.
+            </p>
+          ) : (
             <div className="space-y-3">
-              {reports.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-start justify-between gap-4 rounded-[22px] border border-[#E2E8E4] bg-white p-5 shadow-sm"
+              {reports.map((report) => (
+                <article
+                  key={report.id}
+                  className="flex items-start justify-between gap-4 rounded-[22px] border border-[#E2E8E4] bg-white p-5"
                 >
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EDF2EE] text-[#29483B]">
-                      <FlagIcon className="w-5 h-5" />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-[14px] font-bold">
+                        {report.placeName || reportTypeNames[report.reportType]}
+                      </strong>
+                      <span className="rounded-full bg-[#EDF2EE] px-2 py-1 text-[11px] font-semibold text-[#29483B]">
+                        {statusNames[report.status] || report.status}
+                      </span>
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <strong className="text-[14px] font-bold">
-                          {item.place}
-                        </strong>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.statusColor}`}
-                        >
-                          {item.status}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[12px] text-[#8E9B93]">
-                        {item.type}
-                      </p>
-                      <p className="mt-1 text-[13px] text-[#5D6B63]">
-                        {item.detail}
-                      </p>
-                    </div>
+                    <p className="mt-1 text-[12px] text-[#8E9B93]">
+                      {reportTypeNames[report.reportType]} · {report.issueType}
+                    </p>
+                    <p className="mt-1 text-[13px] text-[#5D6B63]">
+                      {report.content || report.recommendationReason}
+                    </p>
+                    <time className="mt-2 block text-[11px] text-[#8E9B93]">
+                      {new Date(report.createdAt).toLocaleDateString("ko-KR")}
+                    </time>
                   </div>
-
-                  <div className="flex shrink-0 flex-col items-end gap-3">
-                    <span className="text-[12px] text-[#8E9B93]">
-                      {item.date}
-                    </span>
-                    <button className="rounded-lg border border-[#E2E8E4] bg-white px-3 py-1.5 text-[12px] font-bold text-[#29483B] hover:bg-[#EDF2EE]">
-                      상세 보기
-                    </button>
-                  </div>
-                </div>
+                  <button
+                    onClick={() => openReport(report.id)}
+                    className="shrink-0 rounded-lg border border-[#E2E8E4] px-3 py-1.5 text-[12px] font-bold text-[#29483B]"
+                  >
+                    상세 보기
+                  </button>
+                </article>
               ))}
             </div>
-          </div>
-
-          <aside className="space-y-4">
-            <div className="rounded-[22px] bg-[#EFECE1] p-5">
-              <h3 className="text-[16px] font-extrabold">제보 처리 과정</h3>
-              <ol className="mt-4 space-y-4">
-                <li className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-bold text-[#29483B]">
-                    1
-                  </span>
-                  <div>
-                    <strong className="text-[13px] font-bold">접수</strong>
-                    <p className="mt-0.5 text-[12px] text-[#5D6B63]">
-                      제보 내용을 안전하게 보관해요.
-                    </p>
-                  </div>
-                </li>
-                <li className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-bold text-[#29483B]">
-                    2
-                  </span>
-                  <div>
-                    <strong className="text-[13px] font-bold">검토</strong>
-                    <p className="mt-0.5 text-[12px] text-[#5D6B63]">
-                      공식 채널과 현장 정보를 확인해요.
-                    </p>
-                  </div>
-                </li>
-                <li className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-bold text-[#29483B]">
-                    3
-                  </span>
-                  <div>
-                    <strong className="text-[13px] font-bold">반영</strong>
-                    <p className="mt-0.5 text-[12px] text-[#5D6B63]">
-                      확인된 정보를 서비스에 업데이트해요.
-                    </p>
-                  </div>
-                </li>
-              </ol>
-            </div>
-
-            <div className="rounded-2xl bg-[#EEF2EC] p-4 text-xs leading-relaxed text-gray-600">
-              반영된 제보는 해당 장소 상세의 ‘최근 확인된 정보’에 표시됩니다.
-              고마운 제보에는 활동 배치도 드려요.
-            </div>
-          </aside>
+          )}
         </section>
       </div>
     </div>

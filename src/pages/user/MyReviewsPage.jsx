@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { apiRequest } from "../../api/client";
 
 function StarIcon({ className = "w-4 h-4" }) {
   return (
@@ -77,62 +78,98 @@ function UserEditIcon({ className = "w-4 h-4" }) {
   );
 }
 
-const initialReviews = [
-  {
-    id: 1,
-    name: "에이밍 스터디카페",
-    rating: 4.8,
-    date: "2026.09.28",
-    content: "가끔 이상한 토끼가 오는 거 빼곤 진짜 최고의 스카입니다.",
-    tags: ["매우 조용", "콘센트 많음", "재방문"],
-    likes: 26,
-  },
-  {
-    id: 2,
-    name: "일곡도서관",
-    rating: 4.5,
-    date: "2026.09.12",
-    content:
-      "일단 도서관이라 무료라서 좋아요 !!!! 동족들도 이상한 모몽가 같은 애들 없고 다 좋은 면작귀들만 와서 공부하기 딱입니다.",
-    tags: ["무료", "노트북 가능"],
-    likes: 26,
-  },
-  {
-    id: 3,
-    name: "공부인 스터디카페",
-    rating: 5.0,
-    date: "2026.08.30",
-    content:
-      "개인석 조명이 편안하고 의자 높이를 조절할 수 있어 오래 머물기 좋았어요. 야간권 가격도 합리적입니다.",
-    tags: ["24시간", "좌석 편안함"],
-    likes: 26,
-  },
-  {
-    id: 4,
-    name: "이룸24동림푸른마을점",
-    rating: 4.3,
-    date: "2026.08.16",
-    content: "맛있는게 많아서 조아옴 ㅎㅎ 인쇄기도 성능 짱짱합니다.",
-    tags: ["통화 가능", "팀 작업"],
-    likes: 26,
-  },
-];
-
 export default function MyReviewsPage() {
   const navigate = useNavigate();
-  const [reviewsList, setReviewsList] = useState(initialReviews);
+  const [reviewsList, setReviewsList] = useState([]);
   const [toastMessage, setToastMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const toastTimer = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    apiRequest("/review/my")
+      .then((reviews) => {
+        if (cancelled) return;
+        setReviewsList(
+          reviews.map((review) => ({
+            ...review,
+            name: review.placeName,
+            rating: Number(review.rating),
+            date: new Date(review.createdAt).toLocaleDateString("ko-KR"),
+            tags: [review.noiseLevel],
+          })),
+        );
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error ? error.message : "리뷰를 불러오지 못했습니다.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(toastTimer.current);
+    };
+  }, []);
 
   const showToast = (msg) => {
     setToastMessage(msg);
-    window.clearTimeout(window.mossToastTimer);
-    window.mossToastTimer = window.setTimeout(() => setToastMessage(""), 2500);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastMessage(""), 2500);
   };
 
-  const handleDelete = (id) => {
-    if (window.confirm("이 리뷰를 삭제하시겠습니까?")) {
+  const handleDelete = async (id) => {
+    if (!window.confirm("이 리뷰를 삭제하시겠습니까?")) return;
+
+    try {
+      await apiRequest(`/review/${id}`, { method: "DELETE" });
       setReviewsList((prev) => prev.filter((item) => item.id !== id));
       showToast("리뷰가 삭제되었습니다.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "리뷰를 삭제하지 못했습니다.",
+      );
+    }
+  };
+
+  const handleEdit = async (review) => {
+    const content = window.prompt("리뷰 내용을 수정해 주세요.", review.content);
+    if (content === null || !content.trim()) return;
+
+    try {
+      const updatedReview = await apiRequest(`/review/${review.id}`, {
+        method: "PUT",
+        body: {
+          rating: review.rating,
+          noiseLevel: review.noiseLevel,
+          content: content.trim(),
+          photoUrls: review.photoUrls,
+        },
+      });
+      setReviewsList((previous) =>
+        previous.map((item) =>
+          item.id === review.id
+            ? {
+                ...item,
+                ...updatedReview,
+                name: updatedReview.placeName,
+                rating: Number(updatedReview.rating),
+              }
+            : item,
+        ),
+      );
+      showToast("리뷰가 수정되었습니다.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "리뷰를 수정하지 못했습니다.",
+      );
     }
   };
 
@@ -178,7 +215,14 @@ export default function MyReviewsPage() {
                 <p className="mt-1 text-[11px] text-[#E3ECE7]">작성 리뷰</p>
               </div>
               <div className="text-right">
-                <span className="text-[28px] font-black leading-none">4.7</span>
+                <span className="text-[28px] font-black leading-none">
+                  {reviewsList.length
+                    ? (
+                        reviewsList.reduce((sum, item) => sum + item.rating, 0) /
+                        reviewsList.length
+                      ).toFixed(1)
+                    : "0.0"}
+                </span>
                 <p className="mt-1 text-[11px] text-[#E3ECE7]">평균 별점</p>
               </div>
             </div>
@@ -216,7 +260,7 @@ export default function MyReviewsPage() {
                 <span className="text-[11px] text-[#8E9B93]">8</span>
               </button>
               <button
-                onClick={() => showToast("회원정보 수정 기능은 준비 중입니다.")}
+                onClick={() => navigate("/mypage")}
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] text-[#5D6B63] transition hover:bg-[#EDF2EE]"
               >
                 <UserEditIcon className="w-4 h-4" />
@@ -293,11 +337,11 @@ export default function MyReviewsPage() {
 
                 <div className="mt-5 flex items-center justify-between border-t border-[#F2F4F2] pt-4">
                   <span className="text-[12px] text-[#8E9B93]">
-                    이 리뷰가 도움이 됐어요 {item.likes}
+                    소음: {item.noiseLevel}
                   </span>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => showToast("수정 기능은 준비 중입니다.")}
+                      onClick={() => handleEdit(item)}
                       className="rounded-full border border-[#E2E8E4] px-4 py-1.5 text-[12px] font-bold text-[#29483B] transition hover:bg-[#EDF2EE]"
                     >
                       수정 ›
@@ -313,6 +357,21 @@ export default function MyReviewsPage() {
               </article>
             ))}
           </div>
+          {isLoading && (
+            <p className="py-6 text-center text-sm text-[#65736B]">
+              리뷰를 불러오는 중입니다.
+            </p>
+          )}
+          {errorMessage && (
+            <p role="alert" className="py-4 text-sm text-[#9b493f]">
+              {errorMessage}
+            </p>
+          )}
+          {!isLoading && !errorMessage && reviewsList.length === 0 && (
+            <p className="py-6 text-center text-sm text-[#65736B]">
+              작성한 리뷰가 없습니다.
+            </p>
+          )}
         </section>
       </main>
     </div>
