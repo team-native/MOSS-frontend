@@ -49,8 +49,7 @@ export default function LoginPage() {
         <section
           className="flex h-[680px] w-[min(440px,calc(100vw-32px))] shrink-0 flex-col justify-between overflow-hidden rounded-[28px] bg-cover bg-center p-9 text-white"
           style={{
-            backgroundImage:
-              `linear-gradient(180deg, rgba(24,39,31,0.13) 0%, rgba(24,39,31,0.92) 100%), url('${heroImage}')`,
+            backgroundImage: `linear-gradient(180deg, rgba(24,39,31,0.13) 0%, rgba(24,39,31,0.92) 100%), url('${heroImage}')`,
           }}
         >
           {/* 로고와 환영 문구 */}
@@ -128,111 +127,117 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="contents">
-          {/* 이메일 입력 */}
-          <div className="flex flex-col gap-2">
-            <label htmlFor="login-id" className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]">
-              이메일
-            </label>
-
-            <div className="relative">
-              <img
-                src={mailIcon}
-                alt=""
-                className="absolute left-[18px] top-1/2 z-10 h-6 w-6 -translate-y-1/2 object-contain"
-              />
-
-              <input
-                id="login-id"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                placeholder="이메일을 입력해 주세요"
-                className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
-              />
-            </div>
-          </div>
-
-          {/* 비밀번호 입력 */}
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between">
-              <label htmlFor="login-password" className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]">
-                비밀번호
+            {/* 이메일 입력 */}
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="login-id"
+                className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]"
+              >
+                이메일
               </label>
 
-              <button
-                type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 font-['Gothic_A1',sans-serif] text-sm text-[#4f705e]"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? "숨기기" : "표시"}
-              </button>
+              <div className="relative">
+                <img
+                  src={mailIcon}
+                  alt=""
+                  className="absolute left-[18px] top-1/2 z-10 h-6 w-6 -translate-y-1/2 object-contain"
+                />
+
+                <input
+                  id="login-id"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="이메일을 입력해 주세요"
+                  className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
+                />
+              </div>
             </div>
 
-            <div className="relative">
-              <img
-                src={lockIcon}
-                alt=""
-                className="absolute left-[18px] top-1/2 z-10 h-6 w-6 -translate-y-1/2 object-contain"
-              />
+            {/* 비밀번호 입력 */}
+            <div className="flex flex-col gap-2">
+              <div className="flex justify-between">
+                <label
+                  htmlFor="login-password"
+                  className="font-['Gothic_A1',sans-serif] text-[13px] font-bold leading-none text-[#18271f]"
+                >
+                  비밀번호
+                </label>
 
-              <input
-                id="login-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                required
-                placeholder="비밀번호를 입력해 주세요"
-                className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
-              />
+                <button
+                  type="button"
+                  className="cursor-pointer border-0 bg-transparent p-0 font-['Gothic_A1',sans-serif] text-sm text-[#4f705e]"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? "숨기기" : "표시"}
+                </button>
+              </div>
+
+              <div className="relative">
+                <img
+                  src={lockIcon}
+                  alt=""
+                  className="absolute left-[18px] top-1/2 z-10 h-6 w-6 -translate-y-1/2 object-contain"
+                />
+
+                <input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  placeholder="비밀번호를 입력해 주세요"
+                  className="h-[52px] w-full rounded-[14px] border border-[#dddddd] bg-white py-0 pl-[60px] pr-4 font-['Gothic_A1',sans-serif] text-sm font-normal leading-none outline-none placeholder:text-[#8b978f]"
+                />
+              </div>
             </div>
-          </div>
 
-          {errorMessage && (
-            <p role="alert" className="text-sm text-[#9b493f]">
-              {errorMessage}
-            </p>
-          )}
+            {errorMessage && (
+              <p role="alert" className="text-sm text-[#9b493f]">
+                {errorMessage}
+              </p>
+            )}
 
-          {/* 로그인 옵션 */}
-          <div className="flex w-full items-center justify-between">
-            <label className="flex items-center gap-[6px] font-['Gothic_A1',sans-serif] text-[13px] text-[#18271f]">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(event) => setRememberMe(event.target.checked)}
-                className="h-5 w-5 cursor-pointer accent-[#29483b]"
-              />
-              로그인 유지
-            </label>
+            {/* 로그인 옵션 */}
+            <div className="flex w-full items-center justify-between">
+              <label className="flex items-center gap-[6px] font-['Gothic_A1',sans-serif] text-[13px] text-[#18271f]">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                  className="h-5 w-5 cursor-pointer accent-[#29483b]"
+                />
+                로그인 유지
+              </label>
 
-            <div className="flex items-center gap-[10px]">
-              <Link
-                to="/find-account"
-                className="cursor-pointer whitespace-nowrap font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] no-underline hover:opacity-80"
-              >
-                아이디 찾기
-              </Link>
+              <div className="flex items-center gap-[10px]">
+                <Link
+                  to="/find-account"
+                  className="cursor-pointer whitespace-nowrap font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] no-underline hover:opacity-80"
+                >
+                  아이디 찾기
+                </Link>
 
-              <span className="h-3 w-px shrink-0 bg-[#dde4de]" />
+                <span className="h-3 w-px shrink-0 bg-[#dde4de]" />
 
-              <Link
-                to="/find-account"
-                className="cursor-pointer whitespace-nowrap font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] no-underline hover:opacity-80"
-              >
-                비밀번호 찾기
-              </Link>
+                <Link
+                  to="/find-account"
+                  className="cursor-pointer whitespace-nowrap font-['Gothic_A1',sans-serif] text-[13px] font-medium leading-none text-[#5d6b63] no-underline hover:opacity-80"
+                >
+                  비밀번호 찾기
+                </Link>
+              </div>
             </div>
-          </div>
 
-          {/* 로그인 버튼 */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="h-[54px] min-h-[54px] w-full shrink-0 rounded-[14px] border-0 bg-[#29483b] px-6 text-white hover:opacity-80"
-          >
-            {isSubmitting ? "로그인 중..." : "로그인 →"}
-          </button>
+            {/* 로그인 버튼 */}
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="h-[54px] min-h-[54px] w-full shrink-0 rounded-[14px] border-0 bg-[#29483b] px-6 text-white hover:opacity-80"
+            >
+              {isSubmitting ? "로그인 중..." : "로그인 →"}
+            </button>
           </form>
 
           {/* 회원가입 */}

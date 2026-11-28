@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../../api/client";
+import PlaceMap from "../../components/common/PlaceMap";
 
 function SearchIcon({ className = "w-4 h-4" }) {
   return (
@@ -216,23 +217,7 @@ export default function SearchPage() {
           </div>
 
           <div className="w-full lg:w-[42%] sticky top-6">
-            <div className="bg-[#EAEFF0] rounded-[28px] border border-white h-[680px] p-4 relative flex flex-col justify-between overflow-hidden shadow-sm">
-              <p className="rounded-[20px] bg-white/90 px-4 py-3 text-xs text-[#65736B]">
-                지도 서비스가 연결되면 장소 위치를 표시합니다.
-              </p>
-
-              <div className="absolute inset-0 flex items-center justify-center">
-                <p className="rounded-full bg-white/80 px-4 py-2 text-xs text-[#65736B]">
-                  지도 API 미연결
-                </p>
-              </div>
-
-              <div className="text-center z-10">
-                <span className="text-[10px] text-[#8C9C93] bg-white/80 px-3 py-1 rounded-full border border-[#E2E8E4]">
-                  [ 지도 API 위젯 영역 ]
-                </span>
-              </div>
-            </div>
+            <PlaceMap places={spots} className="h-[680px] shadow-sm" />
           </div>
         </div>
         {errorMessage && (

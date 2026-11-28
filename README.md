@@ -1,5 +1,14 @@
 # React + Vite
 
+## Local configuration
+
+Copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL` to the backend
+server URL. The Kakao map SDK also requires a JavaScript app key in
+`VITE_KAKAO_MAP_APP_KEY`; register the local and deployed frontend domains in
+the Kakao Developers app settings. Set the same variables in the deployment
+environment. Owner pages also require `VITE_BUSINESS_PLACE_ID`. Never commit
+`.env.local` or a private REST API key.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

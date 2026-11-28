@@ -18,8 +18,7 @@ export async function apiRequest(path, { body, headers, ...options } = {}) {
     response = await fetch(`/api${path}`, {
       ...options,
       headers: requestHeaders,
-      body:
-        body === undefined || isFormData ? body : JSON.stringify(body),
+      body: body === undefined || isFormData ? body : JSON.stringify(body),
     });
   } catch (error) {
     if (error instanceof TypeError) {
@@ -43,12 +42,22 @@ export async function apiRequest(path, { body, headers, ...options } = {}) {
   }
 
   if (!response.ok || result?.success === false) {
-    throw new Error(result?.message || `요청에 실패했습니다 (${response.status}).`);
+    throw new Error(
+      result?.message || `요청에 실패했습니다 (${response.status}).`,
+    );
   }
 
   return result && Object.hasOwn(result, "data") ? result.data : result;
 }
 
 export function getAssetUrl(path) {
-  return path.startsWith("/api/") ? path : `/api${path}`;
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(path)) {
+    return path;
+  }
+
+  if (path === "/api" || path.startsWith("/api/")) {
+    return path;
+  }
+
+  return `/api${path.startsWith("/") ? path : `/${path}`}`;
 }

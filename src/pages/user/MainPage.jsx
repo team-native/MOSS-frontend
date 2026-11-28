@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../../api/client";
 import { getCurrentCoordinates } from "../../api/location";
 import { isAuthenticated } from "../../auth/session";
+import PlaceMap from "../../components/common/PlaceMap";
 
 function SearchIcon({ className = "w-5 h-5" }) {
   return (
@@ -56,6 +57,7 @@ function HeartIcon({ className = "w-5 h-5", filled = false }) {
 
 export default function MainPage() {
   const [spots, setSpots] = useState([]);
+  const [coordinates, setCoordinates] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -66,6 +68,7 @@ export default function MainPage() {
     async function loadNearbyPlaces() {
       try {
         const coordinates = await getCurrentCoordinates();
+        if (!cancelled) setCoordinates(coordinates);
         const params = new URLSearchParams({
           ...coordinates,
           radiusMeters: "1000",
@@ -88,6 +91,8 @@ export default function MainPage() {
             tag: place.type,
             distance: `${place.distanceMeters}m`,
             desc: place.address,
+            latitude: place.latitude,
+            longitude: place.longitude,
             tags: [
               `${place.hourlyPrice.toLocaleString()}원/시간`,
               place.noiseLevel,
@@ -174,9 +179,11 @@ export default function MainPage() {
         </div>
 
         <div className="w-full lg:w-[48%]">
-          <div className="bg-[#EAEFF0] w-full h-[400px] sm:h-[500px] rounded-[36px] shadow-[0_12px_40px_rgba(0,0,0,0.06)] border border-white/85 flex items-center justify-center text-[#7A8B82] text-base font-medium">
-            지도 서비스 미연결
-          </div>
+          <PlaceMap
+            places={spots}
+            center={coordinates}
+            className="h-[400px] sm:h-[500px] rounded-[36px] shadow-[0_12px_40px_rgba(0,0,0,0.06)]"
+          />
         </div>
       </section>
 
