@@ -5,7 +5,7 @@ import lockIcon from "../../assets/lock-keyhole.svg";
 import logo from "../../assets/logo.svg";
 import sproutIcon from "../../assets/sprout.svg";
 import heroImage from "../../assets/usagi.png";
-import { startSession } from "../../auth/session";
+import { getAccountRole, startSession } from "../../auth/session";
 import { apiRequest } from "../../api/client";
 import LoginFooter from "./LoginFooter";
 import LoginHeader from "./LoginHeader";
@@ -25,16 +25,28 @@ export default function LoginPage() {
     const formData = new FormData(event.currentTarget);
 
     try {
+      const email = String(formData.get("email"));
       const session = await apiRequest("/auth/login", {
         method: "POST",
         body: {
-          email: formData.get("email"),
+          email,
           password: formData.get("password"),
         },
       });
 
-      startSession(rememberMe, session);
-      navigate("/", { replace: true });
+      const responseRole =
+        session.role === "BUSINESS" || session.role === "STUDENT"
+          ? session.role
+          : session.user?.role;
+      const role =
+        responseRole === "BUSINESS" || responseRole === "STUDENT"
+          ? responseRole
+          : getAccountRole(email);
+
+      startSession(rememberMe, { ...session, role });
+      navigate(role === "BUSINESS" ? "/owner/dashboard" : "/", {
+        replace: true,
+      });
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "로그인에 실패했습니다.",

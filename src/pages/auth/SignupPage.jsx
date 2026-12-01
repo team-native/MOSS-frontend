@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import logo from "../../assets/logo.png";
 import { apiRequest } from "../../api/client";
+import { saveAccountRole } from "../../auth/session";
 
 export default function SignupPage() {
   const [message, setMessage] = useState("");
@@ -22,18 +23,20 @@ export default function SignupPage() {
     setIsSubmitting(true);
 
     try {
+      const email = String(formData.get("email"));
       await apiRequest("/auth/signup/student", {
         method: "POST",
         body: {
           role: "STUDENT",
           name: formData.get("name"),
-          email: formData.get("email"),
+          email,
           number: formData.get("number"),
           password: formData.get("password"),
           passwordConfirm: formData.get("passwordConfirm"),
           grade: formData.get("grade"),
         },
       });
+      saveAccountRole(email, "STUDENT");
       setMessage("회원가입이 완료되었습니다. 로그인해 주세요.");
       setIsSuccess(true);
     } catch (error) {
@@ -159,10 +162,10 @@ export default function SignupPage() {
               name="password"
               type="password"
               autoComplete="new-password"
-              minLength={8}
+              minLength={6}
               maxLength={15}
               required
-              placeholder="8자 이상 15자 이하로 입력해 주세요"
+              placeholder="6자 이상 15자 이하로 입력해 주세요"
               className="h-[50px] w-full rounded-xl border border-[#dce5dd] px-4 text-sm outline-none transition focus:border-[#29483b]"
             />
           </div>
@@ -179,7 +182,7 @@ export default function SignupPage() {
               name="passwordConfirm"
               type="password"
               autoComplete="new-password"
-              minLength={8}
+              minLength={6}
               maxLength={15}
               required
               placeholder="비밀번호를 다시 입력해 주세요"
@@ -220,6 +223,15 @@ export default function SignupPage() {
             className="font-bold text-[#29483b] underline underline-offset-2"
           >
             로그인
+          </Link>
+        </p>
+        <p className="mt-3 text-center text-sm text-[#5d6b63]">
+          사장님이신가요?{" "}
+          <Link
+            to="/signup/business"
+            className="font-bold text-[#29483b] underline underline-offset-2"
+          >
+            사업자 회원가입
           </Link>
         </p>
       </section>

@@ -6,11 +6,12 @@ import {
 } from "react-router-dom";
 
 import Layout from "./components/common/Layout";
-import { isAuthenticated } from "./auth/session";
+import { getUserRole, isAuthenticated } from "./auth/session";
 
 // 인증 페이지 (Layout 바깥 - 헤더/푸터 없음)
 import LoginPage from "./pages/auth/LoginPage";
 import SignupPage from "./pages/auth/SignupPage";
+import BusinessSignupPage from "./pages/auth/BusinessSignupPage";
 import AccountHelpPage from "./pages/auth/AccountHelpPage";
 
 // 사용자 페이지
@@ -42,6 +43,10 @@ const router = createBrowserRouter([
     element: <SignupPage />,
   },
   {
+    path: "/signup/business",
+    element: <BusinessSignupPage />,
+  },
+  {
     path: "/find-account",
     element: <AccountHelpPage />,
   },
@@ -69,10 +74,15 @@ const router = createBrowserRouter([
           { path: "/my-report", element: <ReportPage /> },
           { path: "/report", element: <ReportPage /> },
           { path: "/review/write", element: <ReviewWritePage /> },
-          { path: "/owner/dashboard", element: <DashboardPage /> },
-          { path: "/owner/review", element: <ReviewPage /> },
-          { path: "/owner/event", element: <EventPage /> },
-          { path: "/owner/store", element: <StorePage /> },
+          {
+            element: <RequireBusiness />,
+            children: [
+              { path: "/owner/dashboard", element: <DashboardPage /> },
+              { path: "/owner/review", element: <ReviewPage /> },
+              { path: "/owner/event", element: <EventPage /> },
+              { path: "/owner/store", element: <StorePage /> },
+            ],
+          },
         ],
       },
     ],
@@ -86,6 +96,14 @@ const router = createBrowserRouter([
 
 function RequireAuth() {
   return isAuthenticated() ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
+function RequireBusiness() {
+  return getUserRole() === "BUSINESS" ? (
+    <Outlet />
+  ) : (
+    <Navigate to="/" replace />
+  );
 }
 
 export default function App() {

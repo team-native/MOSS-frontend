@@ -1,5 +1,6 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import logoImg from "../../assets/logo.png.png";
+import { getUserRole } from "../../auth/session";
 
 function SpotIcon({ className = "w-4 h-4" }) {
   return (
@@ -21,13 +22,23 @@ function SpotIcon({ className = "w-4 h-4" }) {
 
 export default function Header() {
   const navigate = useNavigate();
+  const isBusiness = getUserRole() === "BUSINESS";
 
-  const navItems = [
-    { to: "/", label: "홈" },
-    { to: "/search", label: "카페 찾기" },
-    { to: "/favorite", label: "찜 목록" },
-    { to: "/mypage", label: "마이페이지" },
-  ];
+  const navItems = isBusiness
+    ? [
+        { to: "/", label: "홈" },
+        { to: "/search", label: "카페 찾기" },
+        { to: "/owner/dashboard", label: "사업자 대시보드" },
+        { to: "/owner/review", label: "리뷰 관리" },
+        { to: "/owner/event", label: "이벤트 관리" },
+        { to: "/owner/store", label: "매장 관리" },
+      ]
+    : [
+        { to: "/", label: "홈" },
+        { to: "/search", label: "카페 찾기" },
+        { to: "/favorite", label: "찜 목록" },
+        { to: "/mypage", label: "마이페이지" },
+      ];
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-5 border-b border-[#E2E8E4] bg-[#FAF9F5] px-6 py-5 sm:px-10 lg:px-16">
@@ -74,11 +85,11 @@ export default function Header() {
       </nav>
 
       <button
-        onClick={() => navigate("/reports")}
+        onClick={() => navigate(isBusiness ? "/owner/dashboard" : "/reports")}
         className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8E4] bg-white px-4 py-2.5 text-[13px] font-bold text-[#29483B] transition hover:bg-[#EDF2EE]"
       >
         <SpotIcon className="w-4 h-4 text-[#29483B]" />
-        <span>내 스팟 제보</span>
+        <span>{isBusiness ? "사업자 대시보드" : "내 스팟 제보"}</span>
       </button>
     </header>
   );
