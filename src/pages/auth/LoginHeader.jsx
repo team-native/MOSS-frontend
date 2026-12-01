@@ -1,6 +1,6 @@
 import { useLocation, Link } from "react-router-dom";
-import brandMark from "../../assets/Brand mark.png";
-import brandName from "../../assets/Brand name.png";
+import brandMark from "../../assets/Brand mark.svg";
+import brandName from "../../assets/Brand name.svg";
 
 export default function Header() {
   const location = useLocation();

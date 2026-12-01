@@ -9,6 +9,15 @@ the Kakao Developers app settings. Set the same variables in the deployment
 environment. Owner pages also require `VITE_BUSINESS_PLACE_ID`. Never commit
 `.env.local` or a private REST API key.
 
+For a local API preview while the backend is unavailable, set `USE_MOCK` to
+`true` at the start of `apiRequest` in `src/api/client.js`. The mock accepts any
+non-empty login credentials and provides profile data, nearby/search places,
+favorites, and reviews. Set it to `false` when the backend is ready.
+
+To preview the map without requesting browser location or loading the Kakao
+Maps SDK, set `VITE_USE_MOCK_MAP_PREVIEW=true` in `.env.local`. This only affects
+map rendering and test coordinates; it does not switch API requests.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

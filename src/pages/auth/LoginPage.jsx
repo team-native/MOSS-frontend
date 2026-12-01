@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import mailIcon from "../../assets/mail.png";
-import lockIcon from "../../assets/lock-keyhole.png";
-import logo from "../../assets/logo.png";
-import sproutIcon from "../../assets/sprout.png";
+import mailIcon from "../../assets/mail.svg";
+import lockIcon from "../../assets/lock-keyhole.svg";
+import logo from "../../assets/logo.svg";
+import sproutIcon from "../../assets/sprout.svg";
 import heroImage from "../../assets/usagi.png";
 import { startSession } from "../../auth/session";
 import { apiRequest } from "../../api/client";
+import LoginFooter from "./LoginFooter";
+import LoginHeader from "./LoginHeader";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -43,8 +45,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] px-4 py-8">
-      <main className="flex w-full flex-col items-center justify-center gap-8 lg:flex-row lg:gap-[84px]">
+    <div className="min-h-screen bg-[#faf9f5]">
+      <LoginHeader />
+
+      <main className="flex flex-col items-center justify-center gap-8 px-4 py-11 lg:flex-row lg:gap-[84px]">
         {/* 왼쪽 이미지 영역 */}
         <section
           className="flex h-[680px] w-[min(440px,calc(100vw-32px))] shrink-0 flex-col justify-between overflow-hidden rounded-[28px] bg-cover bg-center p-9 text-white"
@@ -246,12 +250,12 @@ export default function LoginPage() {
               아직 MoSS 회원이 아니신가요?
             </span>
 
-            <a
-              href="/signup"
+            <Link
+              to="/signup"
               className="cursor-pointer font-['Gothic_A1',sans-serif] text-[13px] font-extrabold leading-none text-[#29483b] no-underline hover:opacity-80"
             >
               회원가입
-            </a>
+            </Link>
           </div>
 
           {/* 안내 문구 */}
@@ -266,6 +270,8 @@ export default function LoginPage() {
           </div>
         </section>
       </main>
+
+      <LoginFooter />
     </div>
   );
 }

@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "http://service.gsmsv.site:22144/api/:path*"
+      "destination": "http://service.gsmsv.site:25147/:path*"
     },
     {
       "source": "/(.*)",

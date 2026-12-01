@@ -1,4 +1,10 @@
+import { isMockMapPreviewEnabled } from "./mock";
+
 export function getCurrentCoordinates() {
+  if (isMockMapPreviewEnabled) {
+    return Promise.resolve({ latitude: 34.7962, longitude: 126.4341 });
+  }
+
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("이 브라우저에서는 위치 정보를 사용할 수 없습니다."));

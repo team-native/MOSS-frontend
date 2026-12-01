@@ -1,6 +1,13 @@
 import { getAccessToken } from "../auth/session";
+import { mockApiRequest } from "./mock";
 
 export async function apiRequest(path, { body, headers, ...options } = {}) {
+  const USE_MOCK = false;
+
+  if (USE_MOCK) {
+    return mockApiRequest(path, { body, ...options });
+  }
+
   const requestHeaders = new Headers(headers);
   const isFormData = body instanceof FormData;
 

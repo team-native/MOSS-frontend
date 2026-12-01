@@ -96,6 +96,8 @@ export default function MainPage() {
             tags: [
               `${place.hourlyPrice.toLocaleString()}원/시간`,
               place.noiseLevel,
+              `★ ${Number(place.averageRating).toFixed(1)}`,
+              place.outlets ? "콘센트 있음" : "콘센트 없음",
             ],
             isLiked: favoriteIds.has(place.id),
           })),

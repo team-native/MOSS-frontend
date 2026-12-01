@@ -208,6 +208,10 @@ export default function SearchPage() {
                     {spot.address}
                   </p>
                   <div className="flex flex-wrap gap-1.5 pt-3 border-t border-[#F0F4F1] text-[11px] text-[#5D6B63]">
+                    <span>★ {Number(spot.averageRating).toFixed(1)}</span>
+                    <span>
+                      콘센트 {spot.outlets ? "있음" : "없음"}
+                    </span>
                     {spot.callAllowed && <span>통화 가능</span>}
                     {spot.laptopAllowed && <span>노트북 가능</span>}
                   </div>
