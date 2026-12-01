@@ -49,7 +49,7 @@ export const config = {
   },
 };
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
   const incomingUrl = new URL(req.url || "/", "http://localhost");
   const incomingPath = incomingUrl.pathname.startsWith("/api/")
     ? incomingUrl.pathname.slice("/api".length)
