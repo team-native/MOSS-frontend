@@ -3,6 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../../api/client";
 import PlaceMap from "../../components/common/PlaceMap";
 
+const MAX_SEARCH_QUERY_LENGTH = 100;
+const SEARCH_QUERY_LENGTH_ERROR = "검색어는 100자 이내로 입력해 주세요.";
+
 function SearchIcon({ className = "w-4 h-4" }) {
   return (
     <svg
@@ -22,21 +25,31 @@ function SearchIcon({ className = "w-4 h-4" }) {
 
 export default function SearchPage() {
   const [searchParams] = useSearchParams();
+  const queryFromUrl = searchParams.get("query");
   const [searchQuery, setSearchQuery] = useState(
-    searchParams.get("query") ?? "",
+    queryFromUrl ?? "",
   );
   const [spots, setSpots] = useState([]);
   const [noiseLevel, setNoiseLevel] = useState("");
   const [sort, setSort] = useState("DISTANCE");
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(
-    Boolean(searchParams.get("query")),
+    Boolean(queryFromUrl) &&
+      queryFromUrl.trim().length <= MAX_SEARCH_QUERY_LENGTH,
   );
+  const isUrlQueryTooLong =
+    queryFromUrl !== null &&
+    queryFromUrl.trim().length > MAX_SEARCH_QUERY_LENGTH &&
+    searchQuery === queryFromUrl;
 
   const searchPlaces = useCallback(async (query) => {
     const trimmedQuery = query.trim();
     if (!trimmedQuery) {
       setErrorMessage("검색어를 입력해 주세요.");
+      return;
+    }
+    if (trimmedQuery.length > MAX_SEARCH_QUERY_LENGTH) {
+      setErrorMessage(SEARCH_QUERY_LENGTH_ERROR);
       return;
     }
 
@@ -61,8 +74,11 @@ export default function SearchPage() {
     const query = searchParams.get("query");
     if (!query) return undefined;
 
+    const trimmedQuery = query.trim();
+    if (trimmedQuery.length > MAX_SEARCH_QUERY_LENGTH) return undefined;
+
     let cancelled = false;
-    const params = new URLSearchParams({ query: query.trim(), sort });
+    const params = new URLSearchParams({ query: trimmedQuery, sort });
     if (noiseLevel) params.set("noiseLevel", noiseLevel);
 
     apiRequest(`/search/places?${params}`)
@@ -111,6 +127,7 @@ export default function SearchPage() {
           <input
             type="text"
             value={searchQuery}
+            maxLength={MAX_SEARCH_QUERY_LENGTH}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-transparent text-sm focus:outline-none text-[#1E2521] font-medium"
           />
@@ -224,12 +241,15 @@ export default function SearchPage() {
             <PlaceMap places={spots} className="h-[680px] shadow-sm" />
           </div>
         </div>
-        {errorMessage && (
+        {(errorMessage || isUrlQueryTooLong) && (
           <p role="alert" className="mt-4 text-sm text-[#9b493f]">
-            {errorMessage}
+            {errorMessage || SEARCH_QUERY_LENGTH_ERROR}
           </p>
         )}
-        {!isLoading && !errorMessage && spots.length === 0 && (
+        {!isLoading &&
+          !errorMessage &&
+          !isUrlQueryTooLong &&
+          spots.length === 0 && (
           <p className="mt-4 text-sm text-[#65736B]">
             검색어를 입력하면 백엔드 장소 검색 결과가 표시됩니다.
           </p>
