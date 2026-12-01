@@ -81,13 +81,21 @@ function loadKakaoMaps(appKey) {
     kakaoMapsPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.async = true;
-      script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(appKey)}`;
+      script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(appKey)}&autoload=false`;
       script.onload = () => {
-        if (window.kakao?.maps?.Map) {
-          resolve(window.kakao);
-        } else {
+        const kakao = window.kakao;
+        if (!kakao?.maps?.load) {
           reject(new Error("카카오맵 SDK를 초기화하지 못했습니다."));
+          return;
         }
+
+        kakao.maps.load(() => {
+          if (kakao.maps.Map) {
+            resolve(kakao);
+          } else {
+            reject(new Error("카카오맵 SDK를 초기화하지 못했습니다."));
+          }
+        });
       };
       script.onerror = () => reject(new Error("카카오맵 SDK를 불러오지 못했습니다."));
       document.head.appendChild(script);

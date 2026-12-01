@@ -1,5 +1,5 @@
 export const isMockMapPreviewEnabled =
-  import.meta.env.VITE_USE_MOCK_MAP_PREVIEW === "false";
+  import.meta.env.VITE_USE_MOCK_MAP_PREVIEW === "true";
 
 const MOCK_TEST_ACCOUNT = {
   email: "s26050@gsm.hs.kr",
