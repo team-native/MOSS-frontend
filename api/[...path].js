@@ -1,7 +1,9 @@
+import https from "node:https";
 import http from "node:http";
+import process from "node:process";
 
-const UPSTREAM_HOST = "service.gsmsv.site";
-const UPSTREAM_PORT = 25147;
+const BACKEND_URL =
+  process.env.BACKEND_URL || "http://service.gsmsv.site:25147";
 const UPSTREAM_TIMEOUT_MS = 9500;
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -75,15 +77,29 @@ export default async function handler(req, res) {
       ? "/"
       : incomingUrl.pathname;
   const requestHeaders = filterHopByHopHeaders(req.headers);
-  requestHeaders.host = `${UPSTREAM_HOST}:${UPSTREAM_PORT}`;
 
   try {
+    const backendUrl = new URL(BACKEND_URL);
+    const upstreamProtocol =
+      backendUrl.protocol === "https:"
+        ? https
+        : backendUrl.protocol === "http:"
+          ? http
+          : null;
+
+    if (!upstreamProtocol) {
+      throw new Error("BACKEND_URL must use HTTP or HTTPS.");
+    }
+
+    const backendBasePath = backendUrl.pathname.replace(/\/+$/, "");
+    requestHeaders.host = backendUrl.host;
+
     await new Promise((resolve, reject) => {
-      const upstreamRequest = http.request(
+      const upstreamRequest = upstreamProtocol.request(
         {
-          hostname: UPSTREAM_HOST,
-          port: UPSTREAM_PORT,
-          path: `${incomingPath}${incomingUrl.search}`,
+          hostname: backendUrl.hostname,
+          port: backendUrl.port || undefined,
+          path: `${backendBasePath}${incomingPath}${incomingUrl.search}`,
           method: req.method || "GET",
           headers: requestHeaders,
         },
