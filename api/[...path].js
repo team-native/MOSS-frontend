@@ -2,7 +2,7 @@ import http from "node:http";
 
 const UPSTREAM_HOST = "service.gsmsv.site";
 const UPSTREAM_PORT = 25147;
-const UPSTREAM_TIMEOUT_MS = 8000;
+const UPSTREAM_TIMEOUT_MS = 9500;
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
   "keep-alive",
