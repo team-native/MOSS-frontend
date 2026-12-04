@@ -93,6 +93,7 @@ export default async function handler(req, res) {
 
     const backendBasePath = backendUrl.pathname.replace(/\/+$/, "");
     requestHeaders.host = backendUrl.host;
+    requestHeaders["bypass-tunnel-reminder"] = "true";
 
     await new Promise((resolve, reject) => {
       const upstreamRequest = upstreamProtocol.request(
