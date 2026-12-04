@@ -2,6 +2,7 @@ import http from "node:http";
 
 const UPSTREAM_HOST = "service.gsmsv.site";
 const UPSTREAM_PORT = 25147;
+const UPSTREAM_TIMEOUT_MS = 8000;
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
   "keep-alive",
@@ -49,6 +50,23 @@ export const config = {
   },
 };
 
+function sendProxyError(res, error) {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error("API proxy request failed", { message });
+
+  if (res.destroyed) {
+    return;
+  }
+
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+
+  res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify({ message: `프록시 오류: ${message}` }));
+}
+
 export default async function handler(req, res) {
   const incomingUrl = new URL(req.url || "/", "http://localhost");
   const incomingPath = incomingUrl.pathname.startsWith("/api/")
@@ -59,48 +77,50 @@ export default async function handler(req, res) {
   const requestHeaders = filterHopByHopHeaders(req.headers);
   requestHeaders.host = `${UPSTREAM_HOST}:${UPSTREAM_PORT}`;
 
-  const upstreamRequest = http.request(
-    {
-      hostname: UPSTREAM_HOST,
-      port: UPSTREAM_PORT,
-      path: `${incomingPath}${incomingUrl.search}`,
-      method: req.method || "GET",
-      headers: requestHeaders,
-    },
-    (upstreamResponse) => {
-      res.writeHead(
-        upstreamResponse.statusCode || 502,
-        filterHopByHopHeaders(upstreamResponse.headers),
+  try {
+    await new Promise((resolve, reject) => {
+      const upstreamRequest = http.request(
+        {
+          hostname: UPSTREAM_HOST,
+          port: UPSTREAM_PORT,
+          path: `${incomingPath}${incomingUrl.search}`,
+          method: req.method || "GET",
+          headers: requestHeaders,
+        },
+        (upstreamResponse) => {
+          upstreamResponse.on("error", reject);
+          upstreamResponse.on("aborted", () => {
+            reject(new Error("Backend response was aborted."));
+          });
+          upstreamResponse.on("end", resolve);
+
+          res.writeHead(
+            upstreamResponse.statusCode || 502,
+            filterHopByHopHeaders(upstreamResponse.headers),
+          );
+          upstreamResponse.pipe(res);
+        },
       );
-      upstreamResponse.pipe(res);
-    },
-  );
 
-  upstreamRequest.on("error", (error) => {
-    console.error("API proxy upstream connection failed", {
-      method: req.method,
-      code: error.code,
+      upstreamRequest.setTimeout(UPSTREAM_TIMEOUT_MS, () => {
+        upstreamRequest.destroy(
+          new Error(`Backend request timed out after ${UPSTREAM_TIMEOUT_MS}ms.`),
+        );
+      });
+      upstreamRequest.on("error", reject);
+      req.on("error", reject);
+      req.on("aborted", () => {
+        upstreamRequest.destroy(new Error("Client request was aborted."));
+      });
+      res.on("error", reject);
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          upstreamRequest.destroy(new Error("Client connection was closed."));
+        }
+      });
+      req.pipe(upstreamRequest);
     });
-
-    if (res.headersSent) {
-      res.destroy();
-      return;
-    }
-
-    res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
-    res.end(
-      JSON.stringify({
-        success: false,
-        message: "백엔드에 연결할 수 없습니다.",
-      }),
-    );
-  });
-
-  req.on("aborted", () => upstreamRequest.destroy());
-  res.on("close", () => {
-    if (!res.writableEnded) {
-      upstreamRequest.destroy();
-    }
-  });
-  req.pipe(upstreamRequest);
+  } catch (error) {
+    sendProxyError(res, error);
+  }
 }
