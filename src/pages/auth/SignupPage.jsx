@@ -23,14 +23,30 @@ export default function SignupPage() {
     setIsSubmitting(true);
 
     try {
-      const email = String(formData.get("email"));
+      const name = String(formData.get("name")).trim();
+      const email = String(formData.get("email")).trim();
+      const enteredNumber = String(formData.get("number")).trim();
+      const number = enteredNumber.replace(/[\s-]/g, "");
+
+      if (!name) {
+        setMessage("이름을 입력해 주세요.");
+        setIsSuccess(false);
+        return;
+      }
+
+      if (!/^\+?\d{10,15}$/.test(number)) {
+        setMessage("휴대폰 번호를 10~15자리 숫자로 입력해 주세요.");
+        setIsSuccess(false);
+        return;
+      }
+
       await apiRequest("/auth/signup/student", {
         method: "POST",
         body: {
           role: "STUDENT",
-          name: formData.get("name"),
+          name,
           email,
-          number: formData.get("number"),
+          number,
           password: formData.get("password"),
           passwordConfirm: formData.get("passwordConfirm"),
           grade: formData.get("grade"),
@@ -119,10 +135,10 @@ export default function SignupPage() {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              pattern="[+]?[0-9]{10,15}"
-              maxLength={16}
+              pattern="[+]?[0-9][0-9 -]{8,18}[0-9]"
+              maxLength={20}
               required
-              placeholder="숫자만 입력해 주세요"
+              placeholder="예: 010-1234-5678"
               className="h-[50px] w-full rounded-xl border border-[#dce5dd] px-4 text-sm outline-none transition focus:border-[#29483b]"
             />
           </div>
