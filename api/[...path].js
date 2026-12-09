@@ -47,7 +47,7 @@ function filterHopByHopHeaders(headers) {
   return filteredHeaders;
 }
 
-function getResponseHeaders(headers, incomingPath, statusCode) {
+function getResponseHeaders(headers, incomingPath) {
   const responseHeaders = filterHopByHopHeaders(headers);
   const normalizedPath = incomingPath.replace(/\/+$/, "");
 
@@ -58,9 +58,6 @@ function getResponseHeaders(headers, incomingPath, statusCode) {
   const setCookies = Array.isArray(headers["set-cookie"])
     ? headers["set-cookie"]
     : [headers["set-cookie"]].filter(Boolean);
-  if (statusCode === 200 && setCookies.length > 0) {
-    responseHeaders["x-authenticated-session"] = "true";
-  }
 
   const cookies = new Map();
 
@@ -205,7 +202,6 @@ export default async function handler(req, res) {
                 getResponseHeaders(
                   upstreamResponse.headers,
                   incomingPath,
-                  statusCode,
                 ),
               );
               res.end();
@@ -222,7 +218,6 @@ export default async function handler(req, res) {
               const responseHeaders = getResponseHeaders(
                 upstreamResponse.headers,
                 incomingPath,
-                statusCode,
               );
               delete responseHeaders["content-encoding"];
               delete responseHeaders["content-length"];
@@ -243,7 +238,6 @@ export default async function handler(req, res) {
               getResponseHeaders(
                 upstreamResponse.headers,
                 incomingPath,
-                statusCode,
               ),
             );
             res.end(responseBody);

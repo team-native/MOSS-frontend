@@ -157,11 +157,7 @@ export function extractLoginTokens({ data, rawData, headers, status }) {
     ]);
 
   if (!accessToken || !refreshToken) {
-    if (
-      status === 200 &&
-      hasMessage(rawData) &&
-      headers.get("x-authenticated-session") === "true"
-    ) {
+    if (status === 200 && hasMessage(rawData)) {
       return { authenticated: true };
     }
 
