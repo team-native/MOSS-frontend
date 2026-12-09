@@ -47,6 +47,68 @@ function filterHopByHopHeaders(headers) {
   return filteredHeaders;
 }
 
+function getResponseHeaders(headers, incomingPath) {
+  const responseHeaders = filterHopByHopHeaders(headers);
+  const normalizedPath = incomingPath.replace(/\/+$/, "");
+
+  if (normalizedPath !== "/auth/login") {
+    return responseHeaders;
+  }
+
+  const setCookies = Array.isArray(headers["set-cookie"])
+    ? headers["set-cookie"]
+    : [headers["set-cookie"]].filter(Boolean);
+  const cookies = new Map();
+
+  for (const setCookie of setCookies) {
+    const cookiePair = setCookie.split(";", 1)[0];
+    const separatorIndex = cookiePair.indexOf("=");
+    if (separatorIndex < 1) continue;
+
+    const name = cookiePair.slice(0, separatorIndex).trim().toLowerCase();
+    const value = cookiePair.slice(separatorIndex + 1).trim();
+    if (value) cookies.set(name.replace(/[^a-z0-9]/g, ""), value);
+  }
+
+  const findCookieToken = (names, matchesName) => {
+    for (const name of names) {
+      const token = cookies.get(name);
+      if (token) return token;
+    }
+
+    for (const [name, token] of cookies) {
+      if (matchesName(name)) return token;
+    }
+
+    return null;
+  };
+  const accessToken = findCookieToken([
+    "accesstoken",
+    "access",
+    "authtoken",
+    "bearertoken",
+    "jwt",
+    "authorization",
+    "token",
+  ], (name) =>
+    (name.includes("access") && name.includes("token")) ||
+    (name.includes("auth") && name.includes("token")));
+  const refreshToken = findCookieToken([
+    "refreshtoken",
+    "refresh",
+    "refreshjwt",
+  ], (name) => name.includes("refresh") && name.includes("token"));
+
+  if (accessToken) {
+    responseHeaders["x-auth-access-token"] = accessToken;
+  }
+  if (refreshToken) {
+    responseHeaders["x-auth-refresh-token"] = refreshToken;
+  }
+
+  return responseHeaders;
+}
+
 export const config = {
   api: {
     bodyParser: false,
@@ -136,7 +198,7 @@ export default async function handler(req, res) {
             if (hasNoBody) {
               res.writeHead(
                 statusCode,
-                filterHopByHopHeaders(upstreamResponse.headers),
+                getResponseHeaders(upstreamResponse.headers, incomingPath),
               );
               res.end();
               resolve();
@@ -149,8 +211,9 @@ export default async function handler(req, res) {
                   message: `HTTP ${statusCode}: ${responseText.slice(0, 200)}`,
                 }),
               );
-              const responseHeaders = filterHopByHopHeaders(
+              const responseHeaders = getResponseHeaders(
                 upstreamResponse.headers,
+                incomingPath,
               );
               delete responseHeaders["content-encoding"];
               delete responseHeaders["content-length"];
@@ -168,7 +231,7 @@ export default async function handler(req, res) {
 
             res.writeHead(
               statusCode,
-              filterHopByHopHeaders(upstreamResponse.headers),
+              getResponseHeaders(upstreamResponse.headers, incomingPath),
             );
             res.end(responseBody);
             resolve();

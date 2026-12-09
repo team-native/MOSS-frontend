@@ -5,7 +5,11 @@ import lockIcon from "../../assets/lock-keyhole.svg";
 import logo from "../../assets/logo.svg";
 import sproutIcon from "../../assets/sprout.svg";
 import heroImage from "../../assets/usagi.png";
-import { getAccountRole, startSession } from "../../auth/session";
+import {
+  extractLoginTokens,
+  getAccountRole,
+  startSession,
+} from "../../auth/session";
 import { apiRequest } from "../../api/client";
 import LoginFooter from "./LoginFooter";
 import LoginHeader from "./LoginHeader";
@@ -26,13 +30,19 @@ export default function LoginPage() {
 
     try {
       const email = String(formData.get("email"));
-      const session = await apiRequest("/auth/login", {
+      const loginResponse = await apiRequest("/auth/login", {
         method: "POST",
         body: {
           email,
           password: formData.get("password"),
         },
+        includeResponseMetadata: true,
       });
+      const session =
+        loginResponse.data && typeof loginResponse.data === "object"
+          ? loginResponse.data
+          : {};
+      const { accessToken, refreshToken } = extractLoginTokens(loginResponse);
 
       const responseRole =
         session.role === "BUSINESS" || session.role === "STUDENT"
@@ -43,7 +53,12 @@ export default function LoginPage() {
           ? responseRole
           : getAccountRole(email);
 
-      startSession(rememberMe, { ...session, role });
+      startSession(rememberMe, {
+        ...session,
+        accessToken,
+        refreshToken,
+        role,
+      });
       navigate(role === "BUSINESS" ? "/owner/dashboard" : "/", {
         replace: true,
       });

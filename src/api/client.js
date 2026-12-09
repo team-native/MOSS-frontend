@@ -1,11 +1,17 @@
 import { getAccessToken } from "../auth/session";
 import { mockApiRequest } from "./mock";
 
-export async function apiRequest(path, { body, headers, ...options } = {}) {
+export async function apiRequest(
+  path,
+  { body, headers, includeResponseMetadata = false, ...options } = {},
+) {
   const USE_MOCK = false;
 
   if (USE_MOCK) {
-    return mockApiRequest(path, { body, ...options });
+    const result = await mockApiRequest(path, { body, ...options });
+    return includeResponseMetadata
+      ? { data: result, rawData: result, headers: new Headers() }
+      : result;
   }
 
   const requestHeaders = new Headers(headers);
@@ -56,7 +62,10 @@ export async function apiRequest(path, { body, headers, ...options } = {}) {
     );
   }
 
-  return result && Object.hasOwn(result, "data") ? result.data : result;
+  const data = result && Object.hasOwn(result, "data") ? result.data : result;
+  return includeResponseMetadata
+    ? { data, rawData: result, headers: response.headers }
+    : data;
 }
 
 export function getAssetUrl(path) {

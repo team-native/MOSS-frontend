@@ -11,6 +11,145 @@ function getAccountRoleKey(email) {
   return `${ACCOUNT_ROLE_PREFIX}${encodeURIComponent(email.trim().toLowerCase())}`;
 }
 
+function normalizeTokenKey(key) {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function normalizeTokenValue(value) {
+  const trimmedValue = value.trim();
+  const schemeToken = trimmedValue.match(/^(?:Bearer|Token|JWT)\s+(.+)$/i)?.[1];
+  if (schemeToken) return schemeToken.trim();
+  return /^(?:Bearer|Token|JWT)$/i.test(trimmedValue) ? "" : trimmedValue;
+}
+
+function findTokenByKey(value, key) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const token = findTokenByKey(item, key);
+      if (token) return token;
+    }
+    return null;
+  }
+
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  for (const [field, fieldValue] of Object.entries(value)) {
+    const normalizedField = normalizeTokenKey(field);
+    const matchesKey =
+      normalizedField === key ||
+      (key === "accesstoken" &&
+        normalizedField.includes("access") &&
+        normalizedField.includes("token")) ||
+      (key === "refreshtoken" &&
+        normalizedField.includes("refresh") &&
+        normalizedField.includes("token")) ||
+      (key === "jwt" &&
+        normalizedField.includes("jwt") &&
+        !normalizedField.includes("refresh"));
+
+    if (
+      matchesKey &&
+      typeof fieldValue === "string" &&
+      fieldValue.trim()
+    ) {
+      return normalizeTokenValue(fieldValue);
+    }
+  }
+
+  for (const fieldValue of Object.values(value)) {
+    const token = findTokenByKey(fieldValue, key);
+    if (token) return token;
+  }
+
+  return null;
+}
+
+function findToken(value, keys) {
+  for (const key of keys) {
+    const token = findTokenByKey(value, key);
+    if (token) return token;
+  }
+  return null;
+}
+
+function readHeaderToken(headers, names) {
+  for (const name of names) {
+    const value = headers.get(name)?.trim();
+    if (!value) continue;
+
+    const schemeToken = value.match(/^(?:Bearer|Token|JWT)\s+(.+)$/i)?.[1];
+    if (schemeToken?.trim()) return schemeToken.trim();
+    if (!/\s/.test(value)) {
+      const normalizedValue = normalizeTokenValue(value);
+      if (normalizedValue) return normalizedValue;
+    }
+  }
+  return null;
+}
+
+function listJsonKeys(value, path = "", keys = []) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      listJsonKeys(item, `${path}[${index}]`, keys),
+    );
+    return keys;
+  }
+
+  if (!value || typeof value !== "object") {
+    return keys;
+  }
+
+  for (const [key, nestedValue] of Object.entries(value)) {
+    const keyPath = path ? `${path}.${key}` : key;
+    keys.push(keyPath);
+    listJsonKeys(nestedValue, keyPath, keys);
+  }
+  return keys;
+}
+
+export function extractLoginTokens({ data, rawData, headers }) {
+  const responseData = [rawData, data];
+  const accessToken =
+    findToken(responseData, [
+      "accesstoken",
+      "access",
+      "authtoken",
+      "bearertoken",
+      "authorization",
+      "token",
+      "jwt",
+    ]) ||
+    readHeaderToken(headers, [
+      "x-auth-access-token",
+      "x-access-token",
+      "access-token",
+      "access_token",
+      "authorization",
+    ]);
+  const refreshToken =
+    findToken(responseData, ["refreshtoken", "refresh", "refreshjwt"]) ||
+    readHeaderToken(headers, [
+      "x-auth-refresh-token",
+      "x-refresh-token",
+      "refresh-token",
+      "refresh_token",
+    ]);
+
+  if (!accessToken || !refreshToken) {
+    const jsonKeys = listJsonKeys(rawData);
+    const responseHeaders = Array.from(headers.keys());
+    const details = [
+      `응답 JSON 키: ${jsonKeys.join(", ") || "(없음)"}`,
+      `응답 헤더 키: ${responseHeaders.join(", ") || "(없음)"}`,
+    ].join("; ");
+    throw new Error(`로그인 응답에 인증 토큰이 없습니다. ${details}`);
+  }
+
+  return { accessToken, refreshToken };
+}
+
 export function saveAccountRole(email, role) {
   const normalizedRole = normalizeRole(role);
   if (!email?.trim() || !normalizedRole) {
