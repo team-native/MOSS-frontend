@@ -16,6 +16,8 @@ export async function apiRequest(
           headers: new Headers(),
           status: 200,
           ok: true,
+          isJson: true,
+          bodyText: JSON.stringify(result),
         }
       : result;
   }
@@ -52,40 +54,41 @@ export async function apiRequest(
 
   const responseText = await response.text();
   let result;
-  const isLoginRequest = path.split("?")[0] === "/auth/login";
+  let isJson = false;
 
   if (responseText) {
     try {
       result = JSON.parse(responseText);
+      isJson = true;
     } catch {
-      if (isLoginRequest && !response.ok) {
-        console.error("Login API error response body:", responseText);
+      if (!includeResponseMetadata) {
+        throw new Error(
+          `서버 응답을 읽을 수 없습니다 (HTTP ${response.status}): ${responseText}`,
+        );
       }
-      throw new Error(
-        `서버 응답을 읽을 수 없습니다 (HTTP ${response.status}): ${responseText}`,
-      );
     }
   }
 
+  const data = result && Object.hasOwn(result, "data") ? result.data : result;
+  if (includeResponseMetadata) {
+    return {
+      data,
+      rawData: result,
+      headers: response.headers,
+      status: response.status,
+      ok: response.ok,
+      isJson,
+      bodyText: responseText,
+    };
+  }
+
   if (!response.ok || result?.success === false) {
-    if (isLoginRequest) {
-      console.error("Login API error response body:", responseText);
-    }
     throw new Error(
       result?.message || `요청에 실패했습니다 (${response.status}).`,
     );
   }
 
-  const data = result && Object.hasOwn(result, "data") ? result.data : result;
-  return includeResponseMetadata
-    ? {
-        data,
-        rawData: result,
-        headers: response.headers,
-        status: response.status,
-        ok: response.ok,
-      }
-    : data;
+  return data;
 }
 
 export function getAssetUrl(path) {

@@ -209,6 +209,16 @@ export default async function handler(req, res) {
               return;
             }
 
+            if (incomingPath.replace(/\/+$/, "") === "/auth/login") {
+              res.writeHead(
+                statusCode,
+                getResponseHeaders(upstreamResponse.headers, incomingPath),
+              );
+              res.end(responseBody);
+              resolve();
+              return;
+            }
+
             if (statusCode >= 400 || !isJson) {
               const errorBody = Buffer.from(
                 JSON.stringify({

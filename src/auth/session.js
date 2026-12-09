@@ -1,6 +1,5 @@
 const ACCESS_TOKEN_KEY = "moss-access-token";
 const REFRESH_TOKEN_KEY = "moss-refresh-token";
-const AUTHENTICATED_KEY = "moss-authenticated";
 const USER_ROLE_KEY = "moss-user-role";
 const ACCOUNT_ROLE_PREFIX = "moss-account-role:";
 
@@ -110,25 +109,7 @@ function listJsonKeys(value, path = "", keys = []) {
   return keys;
 }
 
-function hasMessage(value) {
-  if (Array.isArray(value)) {
-    return value.some(hasMessage);
-  }
-
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  return Object.entries(value).some(
-    ([key, fieldValue]) =>
-      (key.toLowerCase() === "message" &&
-        typeof fieldValue === "string" &&
-        Boolean(fieldValue.trim())) ||
-      hasMessage(fieldValue),
-  );
-}
-
-export function extractLoginTokens({ data, rawData, headers, status }) {
+export function extractLoginTokens({ data, rawData, headers }) {
   const responseData = [rawData, data];
   const accessToken =
     findToken(responseData, [
@@ -157,10 +138,6 @@ export function extractLoginTokens({ data, rawData, headers, status }) {
     ]);
 
   if (!accessToken || !refreshToken) {
-    if (status === 200 && hasMessage(rawData)) {
-      return { authenticated: true };
-    }
-
     const jsonKeys = listJsonKeys(rawData);
     const responseHeaders = Array.from(headers.keys());
     const details = [
@@ -170,7 +147,7 @@ export function extractLoginTokens({ data, rawData, headers, status }) {
     throw new Error(`로그인 응답에 인증 토큰이 없습니다. ${details}`);
   }
 
-  return { accessToken, refreshToken, authenticated: true };
+  return { accessToken, refreshToken };
 }
 
 export function saveAccountRole(email, role) {
@@ -194,11 +171,7 @@ export function getUserRole() {
 }
 
 export function isAuthenticated() {
-  return Boolean(
-    getAccessToken() ||
-      localStorage.getItem(AUTHENTICATED_KEY) === "true" ||
-      sessionStorage.getItem(AUTHENTICATED_KEY) === "true",
-  );
+  return Boolean(getAccessToken());
 }
 
 export function getAccessToken() {
@@ -208,11 +181,8 @@ export function getAccessToken() {
   );
 }
 
-export function startSession(
-  rememberMe,
-  { accessToken, refreshToken, authenticated = false, role },
-) {
-  if ((!accessToken || !refreshToken) && !authenticated) {
+export function startSession(rememberMe, { accessToken, refreshToken, role }) {
+  if (!accessToken || !refreshToken) {
     throw new Error("로그인 응답에 인증 토큰이 없습니다.");
   }
 
@@ -221,15 +191,8 @@ export function startSession(
 
   inactiveStorage.removeItem(ACCESS_TOKEN_KEY);
   inactiveStorage.removeItem(REFRESH_TOKEN_KEY);
-  inactiveStorage.removeItem(AUTHENTICATED_KEY);
-  if (accessToken && refreshToken) {
-    activeStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    activeStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-  } else {
-    activeStorage.removeItem(ACCESS_TOKEN_KEY);
-    activeStorage.removeItem(REFRESH_TOKEN_KEY);
-  }
-  activeStorage.setItem(AUTHENTICATED_KEY, "true");
+  activeStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+  activeStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
 
   inactiveStorage.removeItem(USER_ROLE_KEY);
   const normalizedRole = normalizeRole(role);
@@ -243,10 +206,8 @@ export function startSession(
 export function endSession() {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
-  localStorage.removeItem(AUTHENTICATED_KEY);
   sessionStorage.removeItem(ACCESS_TOKEN_KEY);
   sessionStorage.removeItem(REFRESH_TOKEN_KEY);
-  sessionStorage.removeItem(AUTHENTICATED_KEY);
   localStorage.removeItem(USER_ROLE_KEY);
   sessionStorage.removeItem(USER_ROLE_KEY);
 }

@@ -14,6 +14,17 @@ import { apiRequest } from "../../api/client";
 import LoginFooter from "./LoginFooter";
 import LoginHeader from "./LoginHeader";
 
+function formatResponseDiagnostics(response) {
+  const headers = Object.fromEntries(response.headers.entries());
+  return [
+    `HTTP status: ${response.status}`,
+    "Response headers:",
+    JSON.stringify(headers, null, 2),
+    "Response body:",
+    response.bodyText || "(empty)",
+  ].join("\n");
+}
+
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
@@ -27,10 +38,11 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     const formData = new FormData(event.currentTarget);
+    let loginResponse;
 
     try {
       const email = String(formData.get("email"));
-      const loginResponse = await apiRequest("/auth/login", {
+      loginResponse = await apiRequest("/auth/login", {
         method: "POST",
         body: {
           email,
@@ -38,21 +50,28 @@ export default function LoginPage() {
         },
         includeResponseMetadata: true,
       });
-      const loginMessage =
-        loginResponse.rawData?.payload?.message ??
-        loginResponse.data?.payload?.message ??
-        loginResponse.data?.message ??
-        loginResponse.rawData?.message;
-      if (loginMessage !== undefined) {
-        console.log("Login API payload.message:", loginMessage);
+      console.log("Login API response diagnostics:", {
+        status: loginResponse.status,
+        headers: Object.fromEntries(loginResponse.headers.entries()),
+        body: loginResponse.bodyText,
+      });
+
+      if (!loginResponse.isJson) {
+        throw new Error("로그인 응답이 유효한 JSON이 아닙니다.");
+      }
+
+      if (!loginResponse.ok || loginResponse.rawData?.success === false) {
+        throw new Error(
+          loginResponse.rawData?.message ||
+            `로그인 요청에 실패했습니다 (HTTP ${loginResponse.status}).`,
+        );
       }
 
       const session =
         loginResponse.data && typeof loginResponse.data === "object"
           ? loginResponse.data
           : {};
-      const { accessToken, refreshToken, authenticated } =
-        extractLoginTokens(loginResponse);
+      const { accessToken, refreshToken } = extractLoginTokens(loginResponse);
 
       const responseRole =
         session.role === "BUSINESS" || session.role === "STUDENT"
@@ -67,15 +86,18 @@ export default function LoginPage() {
         ...session,
         accessToken,
         refreshToken,
-        authenticated,
         role,
       });
       navigate(role === "BUSINESS" ? "/owner/dashboard" : "/", {
         replace: true,
       });
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "로그인에 실패했습니다.";
       setErrorMessage(
-        error instanceof Error ? error.message : "로그인에 실패했습니다.",
+        loginResponse
+          ? `${message}\n\n${formatResponseDiagnostics(loginResponse)}`
+          : message,
       );
     } finally {
       setIsSubmitting(false);
@@ -236,7 +258,10 @@ export default function LoginPage() {
             </div>
 
             {errorMessage && (
-              <p role="alert" className="text-sm text-[#9b493f]">
+              <p
+                role="alert"
+                className="break-words whitespace-pre-wrap text-sm text-[#9b493f]"
+              >
                 {errorMessage}
               </p>
             )}
