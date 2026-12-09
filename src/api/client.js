@@ -52,11 +52,15 @@ export async function apiRequest(
 
   const responseText = await response.text();
   let result;
+  const isLoginRequest = path.split("?")[0] === "/auth/login";
 
   if (responseText) {
     try {
       result = JSON.parse(responseText);
     } catch {
+      if (isLoginRequest && !response.ok) {
+        console.error("Login API error response body:", responseText);
+      }
       throw new Error(
         `서버 응답을 읽을 수 없습니다 (HTTP ${response.status}): ${responseText}`,
       );
@@ -64,6 +68,9 @@ export async function apiRequest(
   }
 
   if (!response.ok || result?.success === false) {
+    if (isLoginRequest) {
+      console.error("Login API error response body:", responseText);
+    }
     throw new Error(
       result?.message || `요청에 실패했습니다 (${response.status}).`,
     );

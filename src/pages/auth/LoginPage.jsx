@@ -38,6 +38,15 @@ export default function LoginPage() {
         },
         includeResponseMetadata: true,
       });
+      const loginMessage =
+        loginResponse.rawData?.payload?.message ??
+        loginResponse.data?.payload?.message ??
+        loginResponse.data?.message ??
+        loginResponse.rawData?.message;
+      if (loginMessage !== undefined) {
+        console.log("Login API payload.message:", loginMessage);
+      }
+
       const session =
         loginResponse.data && typeof loginResponse.data === "object"
           ? loginResponse.data
