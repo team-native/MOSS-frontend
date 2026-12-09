@@ -42,7 +42,8 @@ export default function LoginPage() {
         loginResponse.data && typeof loginResponse.data === "object"
           ? loginResponse.data
           : {};
-      const { accessToken, refreshToken } = extractLoginTokens(loginResponse);
+      const { accessToken, refreshToken, authenticated } =
+        extractLoginTokens(loginResponse);
 
       const responseRole =
         session.role === "BUSINESS" || session.role === "STUDENT"
@@ -57,6 +58,7 @@ export default function LoginPage() {
         ...session,
         accessToken,
         refreshToken,
+        authenticated,
         role,
       });
       navigate(role === "BUSINESS" ? "/owner/dashboard" : "/", {

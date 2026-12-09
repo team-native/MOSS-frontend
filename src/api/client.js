@@ -10,7 +10,13 @@ export async function apiRequest(
   if (USE_MOCK) {
     const result = await mockApiRequest(path, { body, ...options });
     return includeResponseMetadata
-      ? { data: result, rawData: result, headers: new Headers() }
+      ? {
+          data: result,
+          rawData: result,
+          headers: new Headers(),
+          status: 200,
+          ok: true,
+        }
       : result;
   }
 
@@ -30,6 +36,7 @@ export async function apiRequest(
   try {
     response = await fetch(`/api${path}`, {
       ...options,
+      credentials: options.credentials || "same-origin",
       headers: requestHeaders,
       body: body === undefined || isFormData ? body : JSON.stringify(body),
     });
@@ -64,7 +71,13 @@ export async function apiRequest(
 
   const data = result && Object.hasOwn(result, "data") ? result.data : result;
   return includeResponseMetadata
-    ? { data, rawData: result, headers: response.headers }
+    ? {
+        data,
+        rawData: result,
+        headers: response.headers,
+        status: response.status,
+        ok: response.ok,
+      }
     : data;
 }
 
