@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import https from "node:https";
 import http from "node:http";
 import process from "node:process";
@@ -94,6 +95,7 @@ export default async function handler(req, res) {
     const backendBasePath = backendUrl.pathname.replace(/\/+$/, "");
     requestHeaders.host = backendUrl.host;
     requestHeaders["bypass-tunnel-reminder"] = "true";
+    requestHeaders["accept-encoding"] = "identity";
 
     await new Promise((resolve, reject) => {
       const upstreamRequest = upstreamProtocol.request(
@@ -105,17 +107,72 @@ export default async function handler(req, res) {
           headers: requestHeaders,
         },
         (upstreamResponse) => {
+          const responseChunks = [];
           upstreamResponse.on("error", reject);
           upstreamResponse.on("aborted", () => {
             reject(new Error("Backend response was aborted."));
           });
-          upstreamResponse.on("end", resolve);
+          upstreamResponse.on("data", (chunk) => responseChunks.push(chunk));
+          upstreamResponse.on("end", () => {
+            const statusCode = upstreamResponse.statusCode || 502;
+            const responseBody = Buffer.concat(responseChunks);
+            const responseText = responseBody.toString("utf8");
+            let isJson = false;
 
-          res.writeHead(
-            upstreamResponse.statusCode || 502,
-            filterHopByHopHeaders(upstreamResponse.headers),
-          );
-          upstreamResponse.pipe(res);
+            if (responseText) {
+              try {
+                JSON.parse(responseText);
+                isJson = true;
+              } catch {
+                isJson = false;
+              }
+            }
+
+            const hasNoBody =
+              req.method === "HEAD" ||
+              statusCode === 204 ||
+              statusCode === 304;
+
+            if (hasNoBody) {
+              res.writeHead(
+                statusCode,
+                filterHopByHopHeaders(upstreamResponse.headers),
+              );
+              res.end();
+              resolve();
+              return;
+            }
+
+            if (statusCode >= 400 || !isJson) {
+              const errorBody = Buffer.from(
+                JSON.stringify({
+                  message: `HTTP ${statusCode}: ${responseText.slice(0, 200)}`,
+                }),
+              );
+              const responseHeaders = filterHopByHopHeaders(
+                upstreamResponse.headers,
+              );
+              delete responseHeaders["content-encoding"];
+              delete responseHeaders["content-length"];
+              delete responseHeaders["content-range"];
+              delete responseHeaders["accept-ranges"];
+              responseHeaders["content-type"] =
+                "application/json; charset=utf-8";
+              responseHeaders["content-length"] = errorBody.length;
+
+              res.writeHead(statusCode, responseHeaders);
+              res.end(errorBody);
+              resolve();
+              return;
+            }
+
+            res.writeHead(
+              statusCode,
+              filterHopByHopHeaders(upstreamResponse.headers),
+            );
+            res.end(responseBody);
+            resolve();
+          });
         },
       );
 

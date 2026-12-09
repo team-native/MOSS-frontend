@@ -44,7 +44,9 @@ export async function apiRequest(path, { body, headers, ...options } = {}) {
     try {
       result = JSON.parse(responseText);
     } catch {
-      throw new Error("서버 응답을 읽을 수 없습니다.");
+      throw new Error(
+        `서버 응답을 읽을 수 없습니다 (HTTP ${response.status}): ${responseText}`,
+      );
     }
   }
 
